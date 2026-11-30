@@ -200,9 +200,10 @@ AUDIO_PLR_BASE  = 0x64                # local plain-pool stack array offset (pla
 # back to the cap. Capping only ABOVE the target leaves accel/gears untouched below it (no shift
 # hunting -- a plain velocity drag downshifted repeatedly; this does not). ~190 mph like the real M12.
 VCAP_MS      = 85.0                   # m/s top-speed cap (~190 mph); the real Vector M12 does ~189
-VCAP_ACC     = 0.50                   # accel: fraction of the per-frame speed GAIN kept (~3.5s 0-60,
-                                      #        Class-C arcade blend; real M12 ~4.8s). Lower = slower.
-                                      #        Live-tunable: it's a float32 at VACC_F_VA in writable .text.
+VCAP_ACC     = 0.875                  # accel: fraction of the per-frame speed GAIN kept. Bumped 0.50->0.875
+                                      #        (1.75x faster accel, by request). Capped at 1.0 (= full
+                                      #        McLaren-base gain). Lower = slower. Live-tunable: float32 at
+                                      #        VACC_F_VA in writable .text.
 # Tach/engine-note at top speed: 6th gear is tall (RPM ~69.5/m-s), so at the 190 cap the revs sit
 # mid-6th -- tach not maxed, no top-end whine. The gear ratio is cached from the McLaren and ignores
 # the car data, so we fix it at runtime: in 6th (detected by the live RPM/speed ratio being in 6th's
@@ -551,6 +552,48 @@ def _cd_badge(d):
     print("  classd-badge: Class D -> D5/Dd (hook @0x%x, cave @0x%x %dB, 512DF5@0x%x)"
           % (hook_va, CD_CAVE_VA, len(cave), df5))
 
+# ---- M12 dashboard emblem: make the Vector M12 show a VECTOR wordmark, not the knockout "tko5". ----
+# The car-setup screen's manufacturer emblem is "<prefix>5", prefix = off_409F38[66 + carIndex] (asm
+# sub_40B6C4). The stock table has 15 car emblems (idx66..80 = mac..fzr); the 16th car (M12, index 15)
+# overflows onto idx81 = "tko" -- the knockout prefix -- so its emblem renders as tko5. The emblem is
+# built in its OWN path loc_40BBBC (EDI=3) -- 'mov eax,3; jmp loc_40B7E2' @0x4110ae -- distinct from the
+# mode/class badges (EDI<3, incl. the real knockout badge), and each badge is a separate builder call
+# with a fresh stack copy of the 88-dword table. So at loc_40BBBC we override the copied idx81 slot
+# ([esp+0x144]) with a "vec" prefix, gated on byte_512DDA==15 (the selected car). ONLY car 15's emblem
+# reads idx81, so nothing else is affected. The "vec5" art is injected by mods/m12-car/install_m12_logo.py.
+EMB_CAVE_VA = 0x47cba9                                        # 64-byte .text zero run
+EMB_ATKO_VA = 0x4a9418                                       # the "tko" prefix string (off_409F38[81])
+# hook right after the prefix pointer is read: 'mov ecx,[esp+eax]; push ecx; push aS5("%s5")'
+EMB_PAT = bytes([0x8B,0x0C,0x04,0x51,0x68,0xE8,0x94,0x4A,0x00])
+def _m12_emblem(d):
+    i = d.find(EMB_PAT); ecf = v2f(d, EMB_CAVE_VA)
+    if not (i >= 0 and d.find(EMB_PAT, i+1) < 0):
+        if i < 0 and bytes(d[ecf:ecf+3]) == b"\x8B\x0C\x04": print("  m12-emblem: already installed"); return
+        raise SystemExit("m12-emblem: hook pattern not uniquely found (%d)" % d.count(EMB_PAT))
+    hook_va = f2v(d, i); back_va = f2v(d, i+9)        # i -> mov ecx,[esp+eax]; i+9 -> after push aS5
+    aS5 = struct.unpack_from("<I", d, i+5)[0]         # "%s5"
+    dbf = (struct.unpack_from("<I", d, d.find(CD_PAT)-4)[0] - 6) - 0x36  # byte_512DBF = byte_512DF5 - 0x36
+    # ecx = the car's emblem prefix pointer. Replace it with "vec" ONLY when byte_512DBF == 15 (the
+    # selected car is the M12 -- live-confirmed: emblem build has dbf=15, the knockout badge has dbf=7)
+    # AND the prefix is "tko" (only the M12 emblem produces it). So the knockout mode badge is untouched.
+    C = EMB_CAVE_VA; cave = bytearray()
+    cave += bytes([0x8B,0x0C,0x04])                                      # mov ecx,[esp+eax] (re-read prefix)
+    cave += bytes([0x80,0x3D]) + struct.pack("<I", dbf) + bytes([0x0F])  # cmp byte[512DBF],0x0F (M12 car?)
+    cave += bytes([0x75,0x0D])                                           # jne .stock
+    cave += bytes([0x81,0xF9]) + struct.pack("<I", EMB_ATKO_VA)          # cmp ecx, aTko
+    cave += bytes([0x75,0x05])                                           # jne .stock
+    cave += bytes([0xB9]) + struct.pack("<I", C+36)                      # mov ecx, aVec
+    cave += bytes([0x51])                                                # .stock: push ecx  (displaced)
+    cave += bytes([0x68]) + struct.pack("<I", aS5)                       # push aS5          (displaced)
+    jj = len(cave); cave += bytes([0xE9,0,0,0,0])                        # jmp back (after push aS5)
+    struct.pack_into("<i", cave, jj+1, back_va - (C + jj + 5))
+    cave += b"vec\x00"                                                   # aVec string (@ C+36)
+    if bytes(d[ecf:ecf+len(cave)]) not in (b"\x00"*len(cave), bytes(cave)):
+        raise SystemExit("m12-emblem cave @0x%x not free (%s)" % (C, d[ecf:ecf+len(cave)].hex()))
+    d[ecf:ecf+len(cave)] = cave
+    d[i:i+9] = bytes([0xE9]) + struct.pack("<i", C - (hook_va+5)) + bytes([0x90]*4)
+    print("  m12-emblem: car15 emblem tko5 -> vec5 (hook @0x%x, cave @0x%x %dB)" % (hook_va, C, len(cave)))
+
 def _audio_entryA():
     return bytes([0xE9]) + struct.pack("<i", AUDIO_CODEA_VA - (AUDIO_SA_VA + 5))   # 5B == 4B mov + push
 def _audio_entryB():
@@ -793,6 +836,9 @@ def apply(path: Path):
         print("  m12-tombstone-colour: already installed")
     else:
         raise SystemExit("tomb hook: bonus_cfg_colour head not uniquely found (%s)" % ("0" if ti < 0 else ">1"))
+    # 13. M12 dashboard emblem: car 15 shows a VECTOR wordmark (vec5) instead of the knockout tko5.
+    #     (runs before step 12: it reads CD_PAT to locate byte_512DF5, which _cd_badge then overwrites.)
+    _m12_emblem(d)
     # 12. Class-D menu badge: wire Class D to its own D5/Dd badge (instead of showing Class C's).
     _cd_badge(d)
     path.write_bytes(d)
