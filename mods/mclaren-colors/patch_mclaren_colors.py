@@ -13,8 +13,8 @@ WHY A RELOCATION (and why NOT a .data "cave"):  McLaren's 6 slots are boxed in; 
 are all used by some car; slots >=89 alias other data.  A first attempt relocated the palette
 into a 3101-byte zero run in .data -- but that region is a RUNTIME-LIVE buffer (reached via a
 computed pointer, so it has no static xref), and the game zeroed the upper half at runtime ->
-GT90/Isdera/Cala/McLaren went black.  Fix: the relocated 124-entry palette now lives in a
-`const int mclaren_ext_palette[124*4]` compiled from mods/mclaren-colors/mclaren_palette.c,
+GT90/Isdera/Cala/McLaren went black.  Fix: the relocated 150-entry palette now lives in a
+`const int mclaren_ext_palette[150*4]` compiled from mods/mclaren-colors/mclaren_palette.c,
 which the linker places in READ-ONLY .rdata -- the running game physically cannot write it.
 
 THIS PATCH (post-build, in-place, reversible via .mcbak):
@@ -47,7 +47,7 @@ OLD_BASES    = [PAL_VA + k for k in (0, 4, 8, 12)]
 
 # --- minimap/blip colour table (stock DAT_0116194c): 89 packed-RGBA entries, keyed by a car's
 #     colour slot, built each race by FUN_0047B47B. McLaren slots 89..123 overrun it, so it is
-#     relocated to the writable `mclaren_color_table` global and its builder loop bumped 89->124.
+#     relocated to the writable `mclaren_color_table` global and its builder loop bumped 89->150.
 #     NOTE: the table lives in .bss, which the added .rdata palette shifts between builds, so its
 #     current address is READ from the code (CT_READ0) rather than hard-coded. The code sites are
 #     in .text (before any inserted data) and so are stable.
@@ -55,8 +55,8 @@ CT_READS     = [0x47905d, 0x4791c8]   # imm32 == color_table      (MOV reg,[slot
 CT_WRITE     = 0x47b5eb                # imm32 == color_table-4    (MOV [EDI+ct-4],EAX, EDI pre+4)
 CT_LOOP_CMP  = 0x47b5f1                # 'CMP ESI,0x59 ; JL loop_top' (9 bytes: 83 fe 59 0f 8c rel32)
 CT_NEW_COUNT = 150                     # builder-loop bound (89 stock + 35 McLaren + 20 F355 + 6 M12)
-# The builder loop bound is a SIGNED imm8 (CMP ESI,imm8).  124 (0x7C) fit, but 144 (0x90) would
-# sign-extend to -112 and kill the loop, and we can't widen the instruction in place (it would
+# The builder loop bound is a SIGNED imm8 (CMP ESI,imm8).  124 (0x7C) fit, but 150 (0x96) would
+# sign-extend to -106 and kill the loop, and we can't widen the instruction in place (it would
 # shift .data/.rdata and break every fixed VA below).  So the 9-byte CMP+JL is replaced by a jump
 # to a .text code cave that re-does the compare with a 32-bit immediate (see patch_loop_bound).
 
@@ -173,8 +173,8 @@ def find_text_cave(d, need):
 
 def patch_loop_bound(d):
     """Replace 'CMP ESI,0x59 ; JL loop_top' (9 bytes) with a jump to a code-cave trampoline that
-    does 'CMP ESI,144 (imm32) ; JL loop_top ; JMP loop_exit', so the minimap colour_table builder
-    fills all 144 slots.  Keeps every other address fixed (no section shift)."""
+    does 'CMP ESI,150 (imm32) ; JL loop_top ; JMP loop_exit', so the minimap colour_table builder
+    fills all 150 slots.  Keeps every other address fixed (no section shift)."""
     op_va = CT_LOOP_CMP - 2                            # CT_LOOP_CMP points at the imm8; opcode is -2
     f = v2f(d, op_va)
     if d[f:f+5] != b"\x83\xfe\x59\x0f\x8c":            # CMP ESI,0x59 ; JL rel32
@@ -186,7 +186,7 @@ def patch_loop_bound(d):
     loop_exit = jl_end
     cave_va = find_text_cave(d, 18)
     cf = v2f(d, cave_va)
-    t = bytearray(b"\x81\xfe" + struct.pack("<I", CT_NEW_COUNT))        # CMP ESI, 144
+    t = bytearray(b"\x81\xfe" + struct.pack("<I", CT_NEW_COUNT))        # CMP ESI, 150
     jl_at = cave_va + len(t)
     t += b"\x0f\x8c" + struct.pack("<i", loop_top - (jl_at + 6))         # JL loop_top
     jmp_at = cave_va + len(t)
@@ -250,7 +250,7 @@ def apply(path: Path):
     for site in CT_READS:                      # MOV reg,[slot*4 + color_table]
         _patch_u32_at(d, site, ct_cur, ct_va)
     _patch_u32_at(d, CT_WRITE, ct_cur - 4, ct_va - 4)   # MOV [EDI + color_table-4], EAX
-    cave_va, _ = patch_loop_bound(d)           # builder loop 89 -> 144 via .text trampoline
+    cave_va, _ = patch_loop_bound(d)           # builder loop 89 -> 150 via .text trampoline
     path.write_bytes(d)
     print("patched: accessor -> mclaren_ext_palette @ 0x%x ; color_table -> 0x%x (%d, loop-cave "
           "@0x%x) ; McLaren base=%d count=%d ; F355 base=%d count=%d"
