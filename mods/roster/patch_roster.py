@@ -504,6 +504,53 @@ def _tomb_cave(hook_va, cave_va):
 def _tomb_entry(hook_va, cave_va):
     return bytes([0xE9]) + struct.pack("<i", cave_va - (hook_va+5))   # jmp cave, over the 5-byte mov ecx
 
+# ---- Class-D menu badge: make Class D show its OWN badge (D5/Dd) instead of Class C's. -----------
+# The class-selection menu builds the badge name on the fly via sprintf("%s5"/"%sd", code). The
+# class-d mod summarised Class D onto Class C, so for Class D it builds "C5"/"Cd" and loads C's badge
+# (even though real D5/Dd art exists -- see mods/class-d/install_classd_badge.py). We hook right after
+# that name is built (at the 'add esp,0Ch; cmp bh,2; jnz' right after the sprintf): when the live
+# selection byte_512DF5 == 0x13 (Class D) AND the built name starts "C" and ends "5"/"d", flip the 'C'
+# to 'D'. Surgical -- only fires while Class D is the selection, so A/B/C badges are untouched. The
+# name buffer is at [esp+0x160]; byte_512DF5 is derived from the 'mov bh,byte[512DFB]' just before the
+# hook (512DF5 = 512DFB - 6). Cave holds the check + the displaced 'cmp bh,2; jnz' + a jmp back.
+CD_CAVE_VA = 0x4a83b4                 # 76-byte .text zero run near the end of code (need 56)
+CD_PAT = bytes([0x83,0xC4,0x0C,0x80,0xFF,0x02,0x0F,0x85])   # add esp,0Ch; cmp bh,2; jnz rel32
+def _cd_badge(d):
+    i = d.find(CD_PAT); ccf = v2f(d, CD_CAVE_VA)
+    if not (i >= 0 and d.find(CD_PAT, i+1) < 0):
+        if i < 0 and bytes(d[ccf:ccf+2]) == b"\x80\x3D":
+            print("  classd-badge: already installed"); return
+        raise SystemExit("classd-badge hook: pattern not uniquely found (%d)" % d.count(CD_PAT))
+    hook_fo = i+3; hook_va = f2v(d, hook_fo)
+    jrel = struct.unpack_from("<i", d, i+8)[0]
+    jnz_target = f2v(d, i+12) + jrel; fallthrough = f2v(d, i+12)
+    df5 = struct.unpack_from("<I", d, i-4)[0] - 6            # 512DFB disp32 is at i-4; 512DF5 = -6
+    # NB: NO register may be clobbered -- the displaced 'cmp bh,2; jnz loc_40B989' takes the jnz for the
+    # class badge (bh is 0, not 2, confirmed live), and loc_40B989 expects EAX intact -- so the whole
+    # check uses 'cmp byte[mem],imm' only. The flip is NOT gated on bh: it fires purely on
+    # byte_512DF5==19 (Class D selected) + name 'C5'/'Cd', which uniquely identifies the Class-D badge.
+    C = CD_CAVE_VA; cave = bytearray()
+    cave += bytes([0x80,0x3D]) + struct.pack("<I", df5) + bytes([0x13])        # cmp byte[512DF5],0x13
+    cave += bytes([0x75,0x26])                                                 # jne .orig
+    cave += bytes([0x80,0xBC,0x24,0x60,0x01,0x00,0x00,0x43])                   # cmp byte[esp+0x160],'C'
+    cave += bytes([0x75,0x1C])                                                 # jne .orig
+    cave += bytes([0x80,0xBC,0x24,0x61,0x01,0x00,0x00,0x35])                   # cmp byte[esp+0x161],'5'
+    cave += bytes([0x74,0x0A])                                                 # je .fix
+    cave += bytes([0x80,0xBC,0x24,0x61,0x01,0x00,0x00,0x64])                   # cmp byte[esp+0x161],'d'
+    cave += bytes([0x75,0x08])                                                 # jne .orig
+    cave += bytes([0xC6,0x84,0x24,0x60,0x01,0x00,0x00,0x44])                   # .fix: mov byte[esp+0x160],'D'
+    cave += bytes([0x80,0xFF,0x02])                                            # .orig: cmp bh,2 (displaced)
+    j1 = len(cave); cave += bytes([0x0F,0x85,0,0,0,0])                         # jnz loc_40B989
+    struct.pack_into("<i", cave, j1+2, jnz_target - (C + j1 + 6))
+    j2 = len(cave); cave += bytes([0xE9,0,0,0,0])                              # jmp fallthrough
+    struct.pack_into("<i", cave, j2+1, fallthrough - (C + j2 + 5))
+    if bytes(d[ccf:ccf+len(cave)]) not in (b"\x00"*len(cave), bytes(cave)):
+        raise SystemExit("classd cave @0x%x not free (%s)" % (CD_CAVE_VA, d[ccf:ccf+len(cave)].hex()))
+    d[ccf:ccf+len(cave)] = cave
+    d[hook_fo:hook_fo+9] = bytes([0xE9]) + struct.pack("<i", CD_CAVE_VA - (hook_va+5)) + bytes([0x90]*4)
+    print("  classd-badge: Class D -> D5/Dd (hook @0x%x, cave @0x%x %dB, 512DF5@0x%x)"
+          % (hook_va, CD_CAVE_VA, len(cave), df5))
+
 def _audio_entryA():
     return bytes([0xE9]) + struct.pack("<i", AUDIO_CODEA_VA - (AUDIO_SA_VA + 5))   # 5B == 4B mov + push
 def _audio_entryB():
@@ -746,6 +793,8 @@ def apply(path: Path):
         print("  m12-tombstone-colour: already installed")
     else:
         raise SystemExit("tomb hook: bonus_cfg_colour head not uniquely found (%s)" % ("0" if ti < 0 else ">1"))
+    # 12. Class-D menu badge: wire Class D to its own D5/Dd badge (instead of showing Class C's).
+    _cd_badge(d)
     path.write_bytes(d)
     print("patched: a9d=3 list string -> 16 entries (cave 0x%x); slot 15 'CITR' -> 'MCF1'; gate -> 0x10" % CAVE_VA)
     status(path)
