@@ -118102,12 +118102,21 @@ bonus_cfg_doclamp:
 	lea eax, [edx+0Ch]
 	jmp bonus_cfg_done
 bonus_cfg_colour:
-	cmp eax, 59h            ; 89 palette entries; a valid colour passes through untouched
-	jb bonus_cfg_done
-	xor edx, edx
-	mov ecx, 59h
-	div ecx
-	mov eax, edx           ; value mod 89 -> always a real palette index
+	; 150 palette entries now (stock 0-88, McLaren 89-123, F355 124-143, M12 144-149).
+	; A valid colour (incl. the extended-palette car colours) passes through untouched;
+	; only true out-of-range garbage is wrapped. The old bound was 89 (0x59); it wrongly
+	; mod-wrapped every extended colour (e.g. the M12's 144-149 -> showed white/wrong).
+	; CRITICAL: this block stays EXACTLY 16 bytes (= the original 89-clamp) so no downstream
+	; VA shifts -- the post-build patches (mclaren-colours CT_READS, roster caves/HUD/inertia)
+	; hardcode absolute addresses. 'cmp eax,150' needs a 5-byte imm32 (150 > imm8 range), which
+	; would grow the block +2 and break them, so we compare via ecx (2 bytes) and pad with a nop.
+	mov ecx, 96h           ; B9 96 00 00 00  (5)  bound = divisor = 150
+	cmp eax, ecx           ; 3B C1           (2)
+	jb bonus_cfg_done      ; 72 xx           (2)  valid colour -> untouched
+	xor edx, edx           ; 33 D2           (2)
+	div ecx                ; F7 F1           (2)  edx = value mod 150 (always a real palette index)
+	mov eax, edx           ; 8B C2           (2)
+	nop                    ; 90              (1)  pad: keep block length == original 16 bytes
 bonus_cfg_done:
 	pop ecx
 	pop edx

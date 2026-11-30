@@ -455,6 +455,55 @@ def _vcap_blob():
             + struct.pack("<f", 1.0 * 65536.0) + struct.pack("<f", 0.0)
             + struct.pack("<f", 1.0/65536.0) + struct.pack("<f", VRPM_LO)
             + struct.pack("<f", VRPM_HI) + struct.pack("<f", VRPM_K) + _vcap_code())
+# ---- M12 LOD fix: force carType 15 to always draw its high-detail mesh (LOD 0). ----------------
+# The per-car 3D renderer buckets each car into detail level 0/1/2 by camera distance, loads it into
+# a stack local (mov [esp+0x9C],edx), then indexes a 3-entry LOD-node array at carObj+0x568 (node 0
+# = high, 1/2 = low). The M12's low LODs are a leftover Ferrari F50 (its author based the model on
+# the F50 and only remodeled the high mesh), so far away it renders as an F50. We overwrite that
+# store with a jump to a cave that zeroes the level (edx) for carType 15 only, so the M12 always
+# draws node[0] = its real high mesh. EBP = carObj throughout the renderer; carType = *(*(obj+0x21C)).
+# The hook site's VA depends on the build layout, so it is located by byte-pattern (the two preceding
+# global loads + the store), never hardcoded.
+LOD_CAVE_VA  = 0x487868                 # 27 free bytes at the tail of the 0x48769b cave run (need 25)
+LOD_CAVE_END = 0x487883                 # end of that zero run (must not overrun)
+LOD_STORE    = bytes([0x89,0x94,0x24,0x9C,0x00,0x00,0x00])   # mov [esp+0x9C],edx -- the 7 bytes we hook
+def _lod_find(d):                       # -> list of file offsets of the LOD-level store instruction
+    import re
+    return [m.start()+12 for m in re.finditer(
+        rb"\x8b\x90....\x8b\x80....\x89\x94\x24\x9c\x00\x00\x00", d, re.S)]
+def _lod_cave(ret_va):
+    c  = bytes([0x8B,0x85,0x1C,0x02,0x00,0x00])   # mov eax,[ebp+0x21C]   (gameplay struct ptr)
+    c += bytes([0x83,0x38,0x0F])                  # cmp dword [eax],0x0F  (carType == 15 / M12?)
+    c += bytes([0x75,0x02])                       # jne .store
+    c += bytes([0x31,0xD2])                       # xor edx,edx           (force LOD level 0)
+    c += LOD_STORE                                # mov [esp+0x9C],edx     (displaced original store)
+    c += bytes([0xE9]) + struct.pack("<i", ret_va - (LOD_CAVE_VA + len(c) + 5))   # jmp back after store
+    return c
+def _lod_entry(hook_va):                # jmp cave (reached by JMP, so ESP is intact) + 2 NOP pad
+    return bytes([0xE9]) + struct.pack("<i", LOD_CAVE_VA - (hook_va + 5)) + bytes([0x90,0x90])
+
+# ---- Class-D Tombstone colour: force carType-13 opponents to purple (colorIdx 24). ---------------
+# The Class-D grid hands one Tombstone slot a stock dark-blue (colorIdx 74) instead of the Tombstone's
+# usual purple (24) -- confirmed live: carType-13 cars came back as colorIdx 74/24/24. We hook the
+# opponent-config colour clamp head (bonus_cfg_colour = 'mov ecx,150; cmp eax,ecx; jb'); the cave, if
+# the entry's car-id field (config struct+0 = [ebx-0xC]) is 13, forces the colour (eax) to 24 and
+# jumps to the store; otherwise it runs the displaced 'mov ecx,150' and returns to the normal clamp.
+# Done as a cave (not inline asm growth) so no hardcoded post-build VA shifts. Safe-if-misaimed: a
+# non-13 car-id simply falls through to the unchanged clamp. The colour field is struct+0xC and the
+# car-id struct+0, so ebx (colour addr) - 0xC is the car-id.
+TOMB_CAVE_VA = 0x44c64c                  # 115-byte .text zero run, isolated from the roster cave run
+TOMB_PAT     = bytes([0xB9,0x96,0x00,0x00,0x00,0x39,0xC8,0x72])  # mov ecx,150; cmp eax,ecx; jb
+def _tomb_cave(hook_va, cave_va):
+    c  = bytes([0x83,0x7B,0xF4,0x0D])         # cmp dword [ebx-0xC],0x0D   (car-id == 13 Tombstone?)
+    c += bytes([0x75,0x0A])                   # jne .clamp
+    c += bytes([0xB8,0x18,0x00,0x00,0x00])    # mov eax,0x18               (colorIdx 24 = purple)
+    c += bytes([0xE9]) + struct.pack("<i", (hook_va+16) - (cave_va+len(c)+5))   # jmp bonus_cfg_done (store)
+    c += bytes([0xB9,0x96,0x00,0x00,0x00])    # .clamp: mov ecx,0x96        (displaced original)
+    c += bytes([0xE9]) + struct.pack("<i", (hook_va+5) - (cave_va+len(c)+5))    # jmp back to 'cmp eax,ecx'
+    return c
+def _tomb_entry(hook_va, cave_va):
+    return bytes([0xE9]) + struct.pack("<i", cave_va - (hook_va+5))   # jmp cave, over the 5-byte mov ecx
+
 def _audio_entryA():
     return bytes([0xE9]) + struct.pack("<i", AUDIO_CODEA_VA - (AUDIO_SA_VA + 5))   # 5B == 4B mov + push
 def _audio_entryB():
@@ -473,6 +522,10 @@ def v2f(d, va):
     for sva, vs, ptr, rs in _secs(d):
         if sva <= va < sva+max(vs, rs): return ptr+(va-sva)
     raise SystemExit("VA 0x%x not mapped" % va)
+def f2v(d, fo):
+    for sva, vs, ptr, rs in _secs(d):
+        if ptr <= fo < ptr+rs: return sva+(fo-ptr)
+    raise SystemExit("file off 0x%x not mapped" % fo)
 
 def _state(d):
     lf = v2f(d, LOADER_VA)
@@ -663,6 +716,36 @@ def apply(path: Path):
             if cur not in (0, CARD_STR_VA):
                 raise SystemExit("card slot @0x%x not null (0x%x)" % (slot, cur))
             struct.pack_into("<I", d, sf, CARD_STR_VA)
+    # 10. M12 LOD fix: carType 15 always renders its high mesh (far LOD was a leftover Ferrari F50).
+    lod_hits = _lod_find(d); lcf = v2f(d, LOD_CAVE_VA)
+    if len(lod_hits) == 1:
+        store_fo = lod_hits[0]; hook_va = f2v(d, store_fo); lcave = _lod_cave(hook_va + 7)
+        if LOD_CAVE_VA + len(lcave) > LOD_CAVE_END:
+            raise SystemExit("LOD cave (%dB) overruns the 0x%x cave run" % (len(lcave), LOD_CAVE_END))
+        if bytes(d[lcf:lcf+len(lcave)]) not in (b"\x00"*len(lcave), lcave):
+            raise SystemExit("LOD cave @0x%x not free (%s)" % (LOD_CAVE_VA, d[lcf:lcf+len(lcave)].hex()))
+        d[lcf:lcf+len(lcave)] = lcave
+        d[store_fo:store_fo+7] = _lod_entry(hook_va)
+        print("  m12-lod-fix: carType15 forced to LOD0 (hook @0x%x, cave @0x%x %dB)"
+              % (hook_va, LOD_CAVE_VA, len(lcave)))
+    elif len(lod_hits) == 0 and bytes(d[lcf:lcf+6]) == b"\x8B\x85\x1C\x02\x00\x00":
+        print("  m12-lod-fix: already installed")
+    else:
+        raise SystemExit("LOD hook: expected exactly 1 store site, found %d" % len(lod_hits))
+    # 11. Class-D Tombstone colour: carType-13 opponents -> purple (colorIdx 24).
+    ti = d.find(TOMB_PAT); tcf = v2f(d, TOMB_CAVE_VA)
+    if ti >= 0 and d.find(TOMB_PAT, ti+1) < 0:
+        hook_va = f2v(d, ti); tcave = _tomb_cave(hook_va, TOMB_CAVE_VA)
+        if bytes(d[tcf:tcf+len(tcave)]) not in (b"\x00"*len(tcave), tcave):
+            raise SystemExit("tomb cave @0x%x not free (%s)" % (TOMB_CAVE_VA, d[tcf:tcf+len(tcave)].hex()))
+        d[tcf:tcf+len(tcave)] = tcave
+        d[ti:ti+5] = _tomb_entry(hook_va, TOMB_CAVE_VA)
+        print("  m12-tombstone-colour: carType13 Class-D opponents -> purple idx24 (hook @0x%x, cave @0x%x %dB)"
+              % (hook_va, TOMB_CAVE_VA, len(tcave)))
+    elif ti < 0 and bytes(d[tcf:tcf+4]) == b"\x83\x7B\xF4\x0D":
+        print("  m12-tombstone-colour: already installed")
+    else:
+        raise SystemExit("tomb hook: bonus_cfg_colour head not uniquely found (%s)" % ("0" if ti < 0 else ">1"))
     path.write_bytes(d)
     print("patched: a9d=3 list string -> 16 entries (cave 0x%x); slot 15 'CITR' -> 'MCF1'; gate -> 0x10" % CAVE_VA)
     status(path)
