@@ -1,0 +1,28 @@
+	*this installation is for Need For Speed 2 only*
+	the installation for Need For Speed 2 SE is slightly different
+
+	First, create a new directory, wherever you want, and name it 
+backup. 
+
+	To install the car model and texture files, first go to the 
+gamedata\carmodel\pc directory located in your main need for speed 2 
+directory.  Then choose whatever car you want to replace in the game 
+(except for the MClaren, GT90, and Isdera) and move the GEO and QFS 
+files of that car into the backup folder.  Next, copy the M12.geo and 
+M12.qfs files into the pc directory and rename them the same names of 
+the two files you placed in backup.  For example, if you want to 
+replace the Jaguar in the game, move jagr.geo and jagr.qfs into the 
+backup folder.  Then, copy M12.geo and M12.qfs into the pc directory 
+and rename them jagr.geo and jagr.qfs respectively.  
+
+	To install the performance file, open the gamedata\sim\cardata 
+directory and move the QDA file of the car you wish to replace to the 
+backup directory.  Next, copy the M12.qda file to the cardata directory 
+and rename it the same name of the file you just moved to backup.
+
+	To install the sound file, open the gamedata\audio\sfx\pc 
+directory and move the BNK file of the car you wish to replace to the 
+backup directory.  Then, copy M12.bnk to the directory and rename it 
+the same name of the file it replaces.
+	note: you may not have this directory if you did not choose a 
+	      large enough installation when installing NFS2

@@ -1,0 +1,98 @@
+===========NEED FOR SPEED II (SE) EDITED STUFF=================
+Date			: October 22, 1998
+Title                   : Vector M12
+Type			: car
+Used Editor(s)		: CarEditor 0.52 Beta
+Filename                : M12.ZIP
+
+Author                  : C-959
+Email Address           : crmn12@hotmail.com
+Home Page		: none                      
+Misc. Author Info       : A supercar enthusiast
+
+Description             : A near exact replica of the Vector M12 
+			  for Need for Speed 2	
+
+Installation		: see the install.txt file
+
+Additional Credits to   : *Mike "Thommson" for creating the car model 
+			 	and texture editor.
+			  *Matt Bardeen for creating the performance 
+				editor.
+================================================================
+           
+
+* Play Information *
+
+Car/Track name(s)       : M12
+
+New CarModel(s)         : Yes
+New Textures            : Yes
+New Performance		: Yes
+New SoundFile(s)	: Yes
+New Dashboard(s)	: No
+New Track(s)		: No
+New Horizont		: No
+New Cutscene(s)         : No  
+Other			:
+
+
+* Construction *
+
+Base                    : Ferrari F50
+Editor(s) used          : CarEditor v.052 Beta
+Other Programs          : Paint Shop Pro 5.00
+Construction time       : 2 months
+Known Bugs              : none
+   
+
+* I admit that * 
+
+1. My car/track does not contains any illegal, scandalous, 
+   illicit, defamatory, libelous, or objectionable material,
+   or any material that infringes any trademarks, copyrights,
+   protected works, publicity, proprietary, or other rights
+   of any third party or of LEGAL NOTES.  
+2. My car/track identifies in every description file, on-
+   line description, read-me, and in comments in the New
+   car/track code: (a) the name, address, and e-mail address of
+   the car/track's creators, and (b) the following disclaimer:
+   "THIS CAR/TRACK IS NOT MADE, DISTRIBUTED, OR SUPPORTED BY
+   ELECTRONIC ARTS COMPANY."
+3. My car/track may not be sold, bartered, or distributed with
+   any other product for which any charge is made (other than
+   incidental charges for time spent on-line), but rather
+   must be distributed free of charge. 
+
+
+* Copyright / Permissions *
+
+Authors (may NOT) use this car/track as a base to build additional
+cars/tracks.  
+THIS CAR/TRACK IS NOT MADE, DISTRIBUTED, OR SUPPORTED BY ELECTRONIC ARTS 
+COMPANY.  ELEMENTS TM & (C) ELECTRONIC ARTS COMPANY.
+
+
+You MAY distribute this car/track, provided you include this file, with
+no modifications.  You may distribute this file in any electronic
+format (BBS, Diskette, CD, etc) as long as you include this file 
+intact, with NO charge (other than incidental charges for time spent on-line). 
+
+
+
+******PLEASE DO NOT USE MY VECTOR M12 TO BASE OTHER CARS OFF OF********
+
+
+
+
+* Where to get this level *
+
+URL: (http://editor.nd4spd.com)     
+
+
+          
+
+* Comments *
+
+
+e-mail me and tell me what you think of my car

@@ -54,7 +54,7 @@ OLD_BASES    = [PAL_VA + k for k in (0, 4, 8, 12)]
 CT_READS     = [0x47905d, 0x4791c8]   # imm32 == color_table      (MOV reg,[slot*4+ct])
 CT_WRITE     = 0x47b5eb                # imm32 == color_table-4    (MOV [EDI+ct-4],EAX, EDI pre+4)
 CT_LOOP_CMP  = 0x47b5f1                # 'CMP ESI,0x59 ; JL loop_top' (9 bytes: 83 fe 59 0f 8c rel32)
-CT_NEW_COUNT = 144                     # new builder-loop bound (89 stock + 35 McLaren + 20 F355)
+CT_NEW_COUNT = 150                     # builder-loop bound (89 stock + 35 McLaren + 20 F355 + 6 M12)
 # The builder loop bound is a SIGNED imm8 (CMP ESI,imm8).  124 (0x7C) fit, but 144 (0x90) would
 # sign-extend to -112 and kill the loop, and we can't widen the instruction in place (it would
 # shift .data/.rdata and break every fixed VA below).  So the 9-byte CMP+JL is replaced by a jump

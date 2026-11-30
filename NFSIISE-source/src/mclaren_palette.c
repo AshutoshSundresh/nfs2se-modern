@@ -8,9 +8,9 @@
 /* Relocated minimap/blip colour table (DAT_0116194c), expanded 89 -> 144 entries so the new
  * McLaren (89..123) and F355 (124..143) colour slots don't overrun it. WRITABLE (built each
  * race from the palette by FUN_0047B47B), so NOT const -> lands in .bss, linker-reserved. */
-unsigned int mclaren_color_table[144] = {0};
+unsigned int mclaren_color_table[150] = {0};
 
-const int mclaren_ext_palette[144*4] = {
+const int mclaren_ext_palette[150*4] = {
      0,   0, 210,  80,  /*   0 stock 0 */
      0,   0,  60, 110,  /*   1 stock 1 */
    254, 215, 249,  96,  /*   2 stock 2 */
@@ -155,4 +155,10 @@ const int mclaren_ext_palette[144*4] = {
    171, 123,  83,  80,  /* 141 F355 Blu Le Mans #2C2B53 */
    129, 133,  67,  80,  /* 142 F355 Verde Mugello #204243 */
    142,  72, 176,  80,  /* 143 F355 Blu Chiaro Metallico #7E9FB0 */
+   199, 119,  62,  80,  /* 144 Vector M12 Deep Plum Purple #35213E */
+   170,  23,  22,  80,  /* 145 Vector M12 Gloss Black #141416 */
+    34, 190, 232,  80,  /* 146 Vector M12 Bright Yellow #E8C43B */
+   253, 235, 213,  80,  /* 147 Vector M12 Bright Red #D5111C */
+   132, 255, 148,  80,  /* 148 Vector M12 Metallic Teal #008594 */
+    32,   9, 231,  80,  /* 149 Vector M12 White #E7E5DF */
 };

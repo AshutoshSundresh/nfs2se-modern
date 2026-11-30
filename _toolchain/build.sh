@@ -43,4 +43,7 @@ echo "== post-build: McLaren F1 35 factory colours =="
 # pre-patch bytes (the patch never restores it, but keep it consistent with .partbak).
 rm -f "$OUT.mcbak"
 python "$SRC/../../mods/mclaren-colors/patch_mclaren_colors.py" apply --exe "$OUT" || echo "WARN: mclaren-colours patch failed"
+echo "== post-build: add 16th car (McLaren clone in slot 15) via car-list string + code table =="
+rm -f "$OUT.rosterbak"
+python "$SRC/../../mods/roster/patch_roster.py" apply --exe "$OUT" || echo "WARN: roster patch failed"
 echo "== DONE: $(stat -c %s "$OUT" 2>/dev/null) bytes =="
