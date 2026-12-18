@@ -42,12 +42,15 @@ Compiles `src/*.c` (local i686 MinGW + SDL2), assembles `NFS2SE.asm` with yasm, 
 1. `particles` — tyre spray effects
 2. `mclaren-colors` — relocated colour palette + McLaren paints (needs `mclaren_palette.c`)
 3. `roster` — the 16th car (Vector M12) and every M12 exe patch/cave
+4. `showcase` — wires the M12 into the car Showcase as car #12
+5. `crashfix` — guards a pre-existing race-load AI null-deref
 
 Each patcher is idempotent on a fresh link and reversible via its own `.bak`. The
 `bonus-ai-cars-modern` feature is a **source edit** of `NFS2SE.asm` (built straight in, not
 a post-build step); `fzr-colors` is **retired** (superseded by `mclaren-colors`) and no
-longer runs. Game-data mods (`ai`, `tank`, the `m12-car` installers, …) are applied
-separately by the user, not by `build.sh`.
+longer runs. Game-data mods (`ai`, `tank`, and the `m12-car` installers — including the
+Showcase art and the EA-XA narration — …) are applied separately by the user, not by
+`build.sh`.
 
 ## The Vector M12 (16th car)
 
@@ -60,26 +63,37 @@ character tuned to the real car.
 - **Exe side** — `mods/roster/patch_roster.py` (run last by `build.sh`): extends the
   car-select list to 16 and repoints its loader; sets code-table slot 15 `CITR`→`MCF1`;
   null-guards the resource finder for the new car; redirects the engine-sound banks; forces
-  the high-LOD model; and bakes a per-frame x87 FPU routine for the driving character
-  (per-frame accel limit ≈ 1.75× the McLaren base, 190 mph top-speed cap, 6th-gear RPM).
-  It also hooks the menu-badge builder for the Class-D badge and overrides the car-setup
-  **emblem** so the M12 shows a Vector wordmark instead of the knockout logo. ASLR is
-  disabled (fixed base `0x400000`) so raw written pointers resolve, and `.text` is made
-  writable for the physics routine's one mutable float.
+  the high-LOD model; bakes a per-frame x87 FPU routine for the driving character (per-frame
+  accel limit ≈ 1.75× the McLaren base and a 190 mph top-speed cap); and makes the M12 a
+  true **5-speed** via a per-frame cave that drops McLaren's 4th gear and renumbers the
+  gearbox to five coherent factory ratios (inventing or rescaling ratios makes the shift
+  logic hunt or bog). It also hooks the menu-badge builder for the Class-D badge and
+  overrides the car-setup **emblem** so the M12 shows a Vector wordmark instead of the
+  knockout logo. ASLR is disabled (fixed base `0x400000`) so raw written pointers resolve,
+  and `.text` is made writable for the physics routine's one mutable float.
+- **Showcase** — `mods/showcase/patch_showcase.py` wires the M12 into the car Showcase as
+  browse-index #12 (its own history page, real stats, 8-slide slideshow, spinning Vector
+  badge, and the graph button re-grayed). `mods/m12-car/install_m12_showcase.py` installs
+  the Showcase art, and `install_m12_narration.py` re-encodes the M12's spoken intro to
+  EA-XA and repacks it as group 12 into the narration `.VIV`s (ENGLISH + SPANISH).
 - **Data/art/audio** — `mods/m12-car/*`: adds the model + base physics to `CARDATA.VIV`,
   the textures, the `carg` preview card + `vec5` emblem + "Vector M12" name into
   `MAIN.QFS`/`text.eng`, and the pitched-down engine banks.
 
 RE note: the modern build **ignores the car-data performance fields** for the M12 (top
-speed / accel / gearing), so those are done entirely at runtime in the baked routine above;
-`tune_physics.py`/`tune_pfile.py` edits are effectively documentation.
+speed / accel / gearing). Top speed and accel are forced at runtime by the baked FPU
+routine, and the 5-speed is imposed by rewriting the *active* gearbox struct each frame
+(dropping one McLaren gear) rather than by editing car data — so `tune_physics.py` /
+`tune_pfile.py` edits are effectively documentation.
 
 ## Mods
 
 | Mod | Target | Effect |
 |-----|--------|--------|
-| `roster` | modern exe | The 16th single-player car (Vector M12): 16-entry car-select list in a code-cave, repointed loader, code-table slot 15 `CITR`→`MCF1`, and every M12 exe byte-patch/cave (resource null-guard, engine-audio redirect, collision/inertia fix, HUD-glyph guard, top-speed cap + accel + 6th-gear RPM, high-LOD force, Tombstone colour, Class-D menu badge, Vector emblem). |
-| `m12-car` | game data | The Vector M12's loose data & art — model + physics into `CARDATA.VIV`, textures, preview card + emblem + name into `MAIN.QFS`/`text.eng`, pitched engine banks (see the per-script notes in the directory). |
+| `roster` | modern exe | The 16th single-player car (Vector M12): 16-entry car-select list in a code-cave, repointed loader, code-table slot 15 `CITR`→`MCF1`, and every M12 exe byte-patch/cave (resource null-guard, engine-audio redirect, collision/inertia fix, HUD-glyph guard, top-speed cap + accel, **5-speed gearbox** (drops McLaren's 4th), high-LOD force, Tombstone colour, Class-D menu badge, Vector emblem). |
+| `showcase` | modern exe + game data | Wire the M12 into the car Showcase as browse-index #12: history page, real stats, 8-slide slideshow, spinning Vector badge, re-grayed graph. Exe tables/remap in `patch_showcase.py`; art via `m12-car/install_m12_showcase.py`; spoken intro re-encoded to EA-XA and repacked into the narration VIVs by `m12-car/install_m12_narration.py`. |
+| `crashfix` | modern exe | Guard a pre-existing, intermittent race-load crash — a garbage AI track-node index is clamped instead of being dereferenced. |
+| `m12-car` | game data | The Vector M12's loose data & art — model + physics into `CARDATA.VIV`, textures, preview card + emblem + name into `MAIN.QFS`/`text.eng`, pitched engine banks, plus the Showcase art and EA-XA narration installers (see the per-script notes in the directory). |
 | `mclaren-colors` | modern exe | Car-colour system: relocates the stock 89-entry HSV palette to a `const` `.rdata` array expanded to **150** slots, repoints the accessor, and gives the McLaren F1 35 factory colours. The compiled `mclaren_palette.c` also carries the other recolours (Ferrari F50, Ferrari F355, Mustang Mach III, a single-colour Ford GT90, the FZR 2000's Isdera palette) and the M12's 6 Vector paints. |
 | `bonus-ai-cars` / `-modern` | retail exe / modern (asm source edit) | Let the opponent picker field the three bonus cars (Bomber/Tombstone/FZR) at new picker values 16–18. |
 | `class-d` | retail exe + modern exe + game data | Add a Class D opponent tier (picker value 19; each AI a round-robin bonus car) with its own preview card, gold "D" menu badge, and "Class D" label. Retail picker edit in `patch_class_d.py`; the modern-exe menu-badge wiring rides in `roster/patch_roster.py`; art/strings into `MAIN.QFS` + `text.eng`. |
