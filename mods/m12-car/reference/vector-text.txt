@@ -1,0 +1,4 @@
+== carType 12  Vector_M12 ==
+  GENERAL  (base TBD): $184,000 | production | 3600 lbs | 40% / 60% | 188.2 in. | 79.5 in. | 44.5 in.
+  PERF     (base TBD): 189 mph | 4.8 sec | 10.1 sec | manual | 5 speed
+  MECH     (base TBD): 48 valve, V-12 | 5707 cc | 490 bhp @ 6800 rpm | 425 lb-ft @ 5200 rpm | 7600 rpm | 12.6 in. / 12.2 in. | 235/40ZR18 / 325/30ZR18

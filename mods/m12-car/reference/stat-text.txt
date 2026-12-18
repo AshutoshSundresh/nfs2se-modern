@@ -1,0 +1,62 @@
+SHOWCASE STAT TEXT (text.eng records, overlaid on the gnrl/mech/perf panels)
+General block = 7 recs | Performance = 5 recs | Mechanical = 7 recs
+
+== carType 0  McLaren_F1 ==
+  GENERAL  (base 0x189): $873,000 | production | 2509 lbs | 41.2% / 58.8% | 168.8 in. | 71.6 in. | 44.8 in.
+  PERF     (base 0x240): 231 mph | 3.2 sec | 6.3 sec | manual | 6 speed
+  MECH     (base 0x1E5): 48 valve, V12 | 6064 cc | 627 bhp @ 7500 rpm | 479 lb-ft @ 4000 - 7000 rpm | 7500 rpm | 13.0 in. / 12.0 in. | 235/45ZR17 / 315/45ZR17
+
+== carType 1  Ferrari_F50 ==
+  GENERAL  (base 0x190): $500,000 | production | 3080 lbs | 40.9% / 59.1% | 176.4 in. | 78.2 in. | 44.1 in.
+  PERF     (base 0x245): 202 mph | 3.7 sec | 6.0 sec | manual | 6 speed
+  MECH     (base 0x1EC): 60 valve, V-12 | 4700 cc | 513 bhp @ 8500 rpm | 347 lb-ft @ 6500 rpm | 8500 rpm | 14.0 in. / 13.2 in. | 245/35ZR18 / 335/30ZR18
+
+== carType 2  Ferrari_355_F1 ==
+  GENERAL  (base 0x1CF): $140,000 | production | 2976 lbs | 41% / 59% | 167.3 in. | 74.8 in. | 46.1 in.
+  PERF     (base 0x272): 183 mph | 4.5 sec | 10.5 sec | formula 1 sequential gearbox | 6 speed
+  MECH     (base 0x22B): 40 valve, V8 | 3496 cc | 375 bhp @ 8250 rpm | 268 lb-ft @ 6000 rpm | 8500 rpm | 11.8 in. / 12.2 in. | 225/40ZR18 / 265/40ZR18
+
+== carType 3  Ford_GT90 ==
+  GENERAL  (base 0x197): not for sale | prototype | 3200 lbs (est) | 42%/ 58% | 176.0 in. | 77.3 in. | 44.9 in.
+  PERF     (base 0x24A): 220+ mph (est) | 3.1 sec | 6.2 sec | manual | 5 speed
+  MECH     (base 0x1F3): 48 valve, V-12, Quad Turbo | 5927 cc | 720 bhp @ 6300 rpm | 650 lb-ft @ 4750 rpm (est) | 6300 rpm | 12.9 in. / 12.9 in. | 275/35ZR18 / 355/30ZR19
+
+== carType 4  Ford_Indigo ==
+  GENERAL  (base 0x1C1): not for sale | prototype | 2300 lbs (est) | 40% / 60% | 175.3 in. | 82.0 in. | 39.5 in.
+  PERF     (base 0x268): 180 mph (est) | 3.9 sec | n/a | sequential electro-hydraulic shift | 6 speed
+  MECH     (base 0x21D): 48 valve, V-12 | 5935 cc | 435 bhp @ 6100 rpm | 405 lb-ft @ 5250 rpm | 6500 rpm | 13.2 in. / 14.0 in. | 325/30ZR17 / 355/35ZR18
+
+== carType 5  Mustang_Mach_III ==
+  GENERAL  (base 0x1C8): not for sale | prototype | 3000 lbs (est) | n/a | 188.6 in. | 76.6 in. | 46.3 in.
+  PERF     (base 0x26D): 180+ mph (est) | 4.5 sec (est) | n/a | manual | 6 speed
+  MECH     (base 0x224): V8, supercharged | 4600 cc | 450 bhp @ 5500 rpm | 440 lb-ft @ 4500 rpm | 7000 rpm | 13.0 in. / 12.0 in. | 275/40R19 / 305/40R19
+
+== carType 6  Jaguar_XJ220 ==
+  GENERAL  (base 0x19E): $339,000 | production | 3241 lbs (kerb) | 41.5% / 58.5% | 194.2 in. | 87.5 in. | 45.3 in.
+  PERF     (base 0x24F): 213 mph | 3.4 sec | 7.9 sec | manual | 5 speed
+  MECH     (base 0x1FA): 24 valve, V-6, Twin Turbo | 3497 cc | 542 bhp @ 7200 rpm | 475 lb-ft @ 4500 rpm | 7200 rpm | 13.0 in. / 11.8 in. | 255/45ZR17 / 345/35ZR18
+
+== carType 7  Lotus_GT1 ==
+  GENERAL  (base 0x1A5): $645,000 | prototype | 2315 lbs | 40% / 60% | 176.8 in. | 81.5 in. | 43.3 in.
+  PERF     (base 0x254): 195 mph (est) | 3.8 sec | 9.0 sec | manual | 6 speed
+  MECH     (base 0x201): V-8, twin turbo | 3506 cc | 350 bhp @ 6500 rpm | 295 lb-ft @ 4250 rpm | 7200 rpm | 14.0 in. / 14.0 in. | 275/35ZR18 / 345/35ZR18
+
+== carType 8  Lotus_Esprit_V8 ==
+  GENERAL  (base 0x1AC): $82,000 | production | 3042 lbs | 42.7% / 57.3% | 173.8 in. | 74.1 in. | 45.3 in.
+  PERF     (base 0x259): 175 mph | 4.8 sec | 10.5 sec | manual | 5 speed
+  MECH     (base 0x208): V-8, twin turbo | 3506 cc | 350 bhp @ 6500 rpm | 295 lb-ft @ 4250 rpm | 7200 rpm | 11.6 in. / 11.8 in. | 235/40ZR17 / 285/35ZR18
+
+== carType 9  Nazca_C2 ==
+  GENERAL  (base 0x1D6): not for sale | prototype | 2293 lbs | n/a | 173.0 in. | 82.1 in. | 43.5 in.
+  PERF     (base 0x277): 193+ mph | 3.6 sec | 9.9 sec | manual | 6 speed
+  MECH     (base 0x232): 24 valve, V-12 | 5576 cc | 380 bhp @ 5300 rpm | 406 lb-ft @ 4000 rpm | 6900 rpm | 14.0 in. / 14.0 in. | 235/45ZR17 / 335/35ZR17
+
+== carType 10  Italdesign_Cala ==
+  GENERAL  (base 0x1B3): not for sale | prototype | 2844 lbs | 37.7% / 62.3% | 172.8 in. | 74.8 in. | 48.1 in.
+  PERF     (base 0x25E): 181 mph (est) | 5.0 sec | 10.9 sec | manual | 6 speed
+  MECH     (base 0x20F): 40 valve, V-10 | 3900 cc | 400 bhp @ 7200 rpm | n/a | 7500 rpm | 12.2 in. / 12.2 in. | 225/40ZR18 / 295/40ZR18
+
+== carType 11  Isdera_112i ==
+  GENERAL  (base 0x1BA): $485,000 | prototype | 3256 lbs | 47.5% / 52.5% | 182.0 in. | 73.5 in. | 40.6 in.
+  PERF     (base 0x263): 212 mph (est) | 4.0 sec | n/a | manual | 6 speed
+  MECH     (base 0x216): 48 valve, V-12 | 6000 cc | 408 bhp @ 6200 rpm | 522 lb-ft @ 3800 rpm | 6200 rpm | 13.0 in. / 12.2 in | 255/35ZR18 / 295/35ZR19

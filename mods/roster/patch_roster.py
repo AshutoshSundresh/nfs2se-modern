@@ -309,7 +309,7 @@ def _inertia_cave():
     jne_cont = len(c); c += bytes([0x75,0x00])             # jne cont  (not the M12 -> skip, still pop edx)
     for off, val in INERTIA_VALS:
         c += bytes([0xC7,0x80]) + struct.pack("<I", off) + struct.pack("<I", val)   # mov [eax+off],val
-    c += bytes([0xE8]) + struct.pack("<i", VCAP_CODE_VA - (INERTIA_CAVE_VA + len(c) + 5))  # call top-speed cap (car15 only)
+    c += bytes([0xE8]) + struct.pack("<i", GEARBOX_CAVE_VA - (INERTIA_CAVE_VA + len(c) + 5))  # call gearbox cave (car15); it tail-jmps into the top-speed cap
     cont = len(c)
     c += bytes([0x5A])                                     # cont: pop edx  (restore caller EDX)
     c += bytes([0xE9]) + struct.pack("<i", INERTIA_CONT_VA - (INERTIA_CAVE_VA + len(c) + 5))  # jmp 0x462863
@@ -504,6 +504,38 @@ def _tomb_cave(hook_va, cave_va):
     return c
 def _tomb_entry(hook_va, cave_va):
     return bytes([0xE9]) + struct.pack("<i", cave_va - (hook_va+5))   # jmp cave, over the 5-byte mov ecx
+
+# ---- M12 5-SPEED: drop McLaren's 4th gear and renumber to 5 forward gears. ------------------------
+# The M12 inherits the McLaren F1's 6-speed box. The transmission/shift logic (FUN_004667bd /
+# FUN_0046a7a3) hunts or bogs on ANY incoherent ratio change (stretching one gear, scaling the box,
+# raising the redline -- 0xf0 doubles as a torque multiplier -> runaway), so instead of inventing
+# ratios we DELETE one gear from the car's own coherent box: new 1-5 = McLaren 1st,2nd,3rd,5th,6th
+# (drop the 4th, ratio 983). Every gear is a real engine-matched McLaren ratio -> no hunt, strong 4th;
+# new-5th = old 6th, which the McLaren engine already pulls to ~234mph, capped to 190 by the velocity
+# cave. We rewrite the 5-speed fields in the car's perf struct (*(carObj+0x2ec)) every frame for
+# carType 15: the inertia cave CALLs this gearbox cave, which writes the fields then tail-jmps into the
+# top-speed cave (VCAP). carType-15/non-null gameplay struct already verified by the inertia cave.
+# Gear byte carObj+0x2da: 0=R 1=N 2=1st..7=6th. Struct: +0x04 slot count; per-gear +0x168 ratio (sets
+# top speed/shift point), +0x188 shift-decision feed, +0x1a8 torque mult. We repack byte5 (new 4th) =
+# McLaren 5th and byte6 (new 5th) = McLaren 6th; bytes 0-4 (R,N,1,2,3) are already correct.
+# NB: +0x188 for 6th is 936 -- the real captured value; a wrong one makes 5th hunt back to 4th.
+GEARBOX_CAVE_VA = TOMB_CAVE_VA + 26       # right after the 26-byte tomb cave, in the same 115B zero run
+GEARBOX_RUN_END = TOMB_CAVE_VA + 115
+GEARBOX_VALS = [(0x04, 7),                        # slot count 8->7 (R,N,1..5)
+                (0x17c, 815), (0x180, 611),       # 0x168 +5*4/+6*4 ratios  (new 4th=McLaren5th, 5th=6th)
+                (0x1bc, 539), (0x1c0, 404),       # 0x1a8 +5*4/+6*4 torque mults
+                (0x19c, 702), (0x1a0, 936)]       # 0x188 +5*4/+6*4 shift feeds (936 = captured, not guessed)
+def _gearbox_cave():
+    c = bytearray()
+    c += bytes([0x8B,0x90,0xEC,0x02,0x00,0x00])   # mov edx,[eax+0x2ec]   (perf/gearbox data ptr)
+    c += bytes([0x85,0xD2])                        # test edx,edx
+    jz = len(c); c += bytes([0x74,0x00])           # jz .skip  (null data -> skip writes)
+    for off, val in GEARBOX_VALS:
+        if off < 0x80: c += bytes([0xC7,0x42,off]) + struct.pack("<i", val)                    # mov [edx+disp8],imm32
+        else:          c += bytes([0xC7,0x82]) + struct.pack("<I", off) + struct.pack("<i", val)  # mov [edx+disp32],imm32
+    c[jz+1] = len(c) - (jz + 2)                     # .skip:
+    c += bytes([0xE9]) + struct.pack("<i", VCAP_CODE_VA - (GEARBOX_CAVE_VA + len(c) + 5))  # jmp top-speed cave (which RETs to the inertia caller)
+    return bytes(c)
 
 # ---- Class-D menu badge: make Class D show its OWN badge (D5/Dd) instead of Class C's. -----------
 # The class-selection menu builds the badge name on the fly via sprintf("%s5"/"%sd", code). The
@@ -836,6 +868,16 @@ def apply(path: Path):
         print("  m12-tombstone-colour: already installed")
     else:
         raise SystemExit("tomb hook: bonus_cfg_colour head not uniquely found (%s)" % ("0" if ti < 0 else ">1"))
+    # 11b. M12 5-speed gearbox cave (tail of the tomb zero run); the inertia cave CALLs it, it tail-jmps
+    #      into the top-speed cave. Drops McLaren's 4th -> 5 coherent gears, no hunt, tops ~190.
+    gcf = v2f(d, GEARBOX_CAVE_VA); gcave = _gearbox_cave()
+    if GEARBOX_CAVE_VA + len(gcave) > GEARBOX_RUN_END:
+        raise SystemExit("gearbox cave (%dB) overruns the tomb zero run (end 0x%x)" % (len(gcave), GEARBOX_RUN_END))
+    if bytes(d[gcf:gcf+len(gcave)]) not in (b"\x00"*len(gcave), gcave):
+        raise SystemExit("gearbox cave @0x%x not free (%s)" % (GEARBOX_CAVE_VA, d[gcf:gcf+len(gcave)].hex()))
+    d[gcf:gcf+len(gcave)] = gcave
+    print("  m12-5speed: McLaren box minus 4th -> 5 gears (cave @0x%x %dB, called from inertia cave)"
+          % (GEARBOX_CAVE_VA, len(gcave)))
     # 13. M12 dashboard emblem: car 15 shows a VECTOR wordmark (vec5) instead of the knockout tko5.
     #     (runs before step 12: it reads CD_PAT to locate byte_512DF5, which _cd_badge then overwrites.)
     _m12_emblem(d)
