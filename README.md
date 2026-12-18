@@ -1,124 +1,100 @@
-# Need For Speed II SE mods
+# Need For Speed II SE: Vector M12 and mods, setup
 
-Reverse-engineered mods for *Need For Speed II SE* (1997), a 32-bit x86 PE game
-(imagebase `0x400000`). No source, no symbols — static disassembly plus live debugging,
-shipped as parameterized, reversible Python patch scripts. Three targets:
+Reverse-engineered mods for Need For Speed II SE (1997). The main one is the Vector M12, a 16th car
+added to a from-source "modern" build of the game. For the mod list and the reverse-engineering
+notes, see [`mods.md`](mods.md).
 
-- **retail** `nfs2sen.exe`: the stock software-renderer exe (run on modern Windows through
-  the `DDNFS.dll` DDraw-to-SDL2 shim), patched directly in place.
-- **modern** `nfs2se-modern.exe`: rebuilt from the [NFSIISE](https://github.com/zaps166/NFSIISE)
-  Glide/OpenGL + SDL2 source port, then patched post-build.
-- **game data**: shared files (`CARDATA.VIV`, `MAIN.QFS`, `text.eng`, loose `GAMEDATA`
-  car/audio files) used by both exes.
+This repo contains the patch scripts and the M12's assets. It does not contain the game, the
+compiler toolchain, or the upstream source port; those are copyrighted or large, so they are not
+committed (see `.gitignore`). Supply those three, point the build at them, then build and apply the
+mods.
 
-The headline feature is the **Vector M12**, a fully-playable 16th car added to the modern
-build (see below). `CURRENT-WORK.md` is the full RE work log.
+## 1. What you must supply
 
-## Layout
+| # | Thing | Where it goes | Notes |
+|---|-------|---------------|-------|
+| 1 | NFS II SE install | `Need For Speed II SE/` (repo root) | Its `GAMEDATA` / `FEDATA` data tree. You must own a copy; EA's files are not shipped here. The built exe is written into this folder. |
+| 2 | i686 MinGW toolchain | `_toolchain/mingw32/` | [winlibs](https://winlibs.com/) i686 build. Must provide `gcc`, `ld`, `windres`. |
+| 2 | yasm | on `PATH` (e.g. `_toolchain/mingw32/bin/`) | Assembles the game's `.asm`. |
+| 2 | SDL2 2.32.10 (mingw dev) | `_toolchain/SDL2-2.32.10/i686-w64-mingw32/` | The `i686-w64-mingw32` flavour. `SDL2.dll` must also sit next to the game exe at runtime. |
+| 3 | Upstream NFSIISE source | `NFSIISE-source/src/` | zaps166's [NFSIISE](https://github.com/zaps166/NFSIISE) tree. Our two tracked files (`Asm/NFS2SE.asm`, `mclaren_palette.c`) overlay it; the rest (renderer, SDL glue) comes from upstream. |
+| 4 | Python 3 + `numpy`, `scipy`, `Pillow`, `imageio_ffmpeg` | | `pip install numpy scipy Pillow imageio_ffmpeg`. `imageio_ffmpeg` is only needed if you re-encode the Showcase video; the finished `mods/m12-car/M12AV.DCT` is already in the repo. |
+| 5 | Git Bash (a `bash` shell) | | `build.sh` is a bash script and shells out to `python`. |
+
+After step 3 the source tree should look like:
 
 ```
-mods/                        one directory per mod (reversible Python byte-patchers + assets)
-_toolchain/build.sh          builds nfs2se-modern.exe, then applies the post-build patchers
 NFSIISE-source/src/
-    mclaren_palette.c        relocated car-colour palette (150 entries, compiled into the build)
-    Asm/NFS2SE.asm           reassembled game code (carries the roster, opponent-picker and
-                             bonus-car source edits that are built straight into the exe)
-M12.geo / .qfs / .bnk / .qda original Vector M12 car assets (model/textures/audio), installed
-                             into the game by the mods/m12-car scripts
+    *.c  *.h            from upstream NFSIISE
+    mclaren_palette.c   ours (tracked)
+    Asm/NFS2SE.asm      ours (tracked; the reassembled game code w/ roster + opponent edits)
 ```
 
-Not tracked (external, see `.gitignore`): the game install, the `_toolchain` compiler/SDL
-drop, the NFSIISE upstream tree, and build output (`*.exe`, `*.map`, `*.bak`).
+## 2. Point the build at your paths
 
-## Build
+`_toolchain/build.sh` hard-codes absolute paths to the original author's machine. Edit the top of
+the file so these match your layout:
 
+```sh
+TC="/c/.../_toolchain"                 # the toolchain folder
+SRC="/c/.../NFSIISE-source/src"        # the source folder
+GAMEDIR="/c/.../Need For Speed II SE"  # your game install (build output lands here)
 ```
+
+(`MINGW`, `SDL`, and `OUT` are derived from those three.)
+
+## 3. Build the modern exe
+
+```sh
 bash _toolchain/build.sh
 ```
 
-Compiles `src/*.c` (local i686 MinGW + SDL2), assembles `NFS2SE.asm` with yasm, links
-`nfs2se-modern.exe`, then runs the post-build patchers **in this order**:
+This compiles the C, assembles `NFS2SE.asm`, links `Need For Speed II SE/nfs2se-modern.exe`, then
+applies the exe-side patchers in order:
 
-1. `particles` — tyre spray effects
-2. `mclaren-colors` — relocated colour palette + McLaren paints (needs `mclaren_palette.c`)
-3. `roster` — the 16th car (Vector M12) and every M12 exe patch/cave
-4. `showcase` — wires the M12 into the car Showcase as car #12
-5. `crashfix` — guards a pre-existing race-load AI null-deref
+1. `particles`: denser tyre spray
+2. `mclaren-colors`: relocated colour palette + paints
+3. `roster`: the 16th car (Vector M12) and every M12 exe patch/cave
+4. `showcase`: wires the M12 into the car Showcase
+5. `crashfix`: guards a race-load null-deref
 
-Each patcher is idempotent on a fresh link and reversible via its own `.bak`. The
-`bonus-ai-cars-modern` feature is a **source edit** of `NFS2SE.asm` (built straight in, not
-a post-build step); `fzr-colors` is **retired** (superseded by `mclaren-colors`) and no
-longer runs. Game-data mods (`ai`, `tank`, and the `m12-car` installers — including the
-Showcase art and the EA-XA narration — …) are applied separately by the user, not by
-`build.sh`.
+Each patcher is reversible via its own `.bak` and idempotent on a fresh link. The build is
+deterministic: same inputs, same exe.
 
-## The Vector M12 (16th car)
+## 4. Apply the game-data mods
 
-A fully-playable 16th car, the Vector M12 (`carType 15`), added to the modern build. The
-stock game ships 15 cars; the M12 repurposes the ex-15th code slot and is wired end to end:
-selectable in the menus, with its own model / textures / six factory paints / preview card /
-collision + inertia / HUD / engine audio / Vector dashboard emblem, and a bespoke driving
-character tuned to the real car.
+`build.sh` only patches the exe. The M12's data, art, and audio live in EA data files and are
+installed separately. Run each with `apply` (all reversible via `revert`, inspectable via `status`):
 
-- **Exe side** — `mods/roster/patch_roster.py` (run last by `build.sh`): extends the
-  car-select list to 16 and repoints its loader; sets code-table slot 15 `CITR`→`MCF1`;
-  null-guards the resource finder for the new car; redirects the engine-sound banks; forces
-  the high-LOD model; bakes a per-frame x87 FPU routine for the driving character (per-frame
-  accel limit ≈ 1.75× the McLaren base and a 190 mph top-speed cap); and makes the M12 a
-  true **5-speed** via a per-frame cave that drops McLaren's 4th gear and renumbers the
-  gearbox to five coherent factory ratios (inventing or rescaling ratios makes the shift
-  logic hunt or bog). It also hooks the menu-badge builder for the Class-D badge and
-  overrides the car-setup **emblem** so the M12 shows a Vector wordmark instead of the
-  knockout logo. ASLR is disabled (fixed base `0x400000`) so raw written pointers resolve,
-  and `.text` is made writable for the physics routine's one mutable float.
-- **Showcase** — `mods/showcase/patch_showcase.py` wires the M12 into the car Showcase as
-  browse-index #12 (its own history page, real stats, 8-slide slideshow, spinning Vector
-  badge, and the graph button re-grayed). `mods/m12-car/install_m12_showcase.py` installs
-  the Showcase art, and `install_m12_narration.py` re-encodes the M12's spoken intro to
-  EA-XA and repacks it as group 12 into the narration `.VIV`s (ENGLISH + SPANISH).
-- **Data/art/audio** — `mods/m12-car/*`: adds the model + base physics to `CARDATA.VIV`,
-  the textures, the `carg` preview card + `vec5` emblem + "Vector M12" name into
-  `MAIN.QFS`/`text.eng`, and the pitched-down engine banks.
+```sh
+python mods/m12-car/install_m12.py          apply   # model + base physics + textures -> CARDATA.VIV, CarModel
+python mods/m12-car/install_mainqfs.py      apply   # car-select preview card -> MAIN.QFS
+python mods/m12-car/install_text.py         apply   # "Vector M12" name -> text.eng
+python mods/m12-car/install_m12_logo.py     apply   # Vector dashboard wordmark -> MAIN.QFS
+python mods/m12-car/install_m12_showcase.py apply   # Showcase backdrop / stats / slideshow art
+python mods/m12-car/install_m12_narration.py apply  # spoken intro re-encoded into the narration VIVs
+```
 
-RE note: the modern build **ignores the car-data performance fields** for the M12 (top
-speed / accel / gearing). Top speed and accel are forced at runtime by the baked FPU
-routine, and the 5-speed is imposed by rewriting the *active* gearbox struct each frame
-(dropping one McLaren gear) rather than by editing car data — so `tune_physics.py` /
-`tune_pfile.py` edits are effectively documentation.
+The other scripts in `mods/m12-car/` (`dct_encode.py`, `make_card.py`, `remove_plate.py`,
+`pitch_m12_audio.py`, `tune_*.py`, `diag_geo_swap.py`) are the authoring tools that produced the
+assets above; a normal install does not run them.
 
-## Mods
+## 5. Play
 
-| Mod | Target | Effect |
-|-----|--------|--------|
-| `roster` | modern exe | The 16th single-player car (Vector M12): 16-entry car-select list in a code-cave, repointed loader, code-table slot 15 `CITR`→`MCF1`, and every M12 exe byte-patch/cave (resource null-guard, engine-audio redirect, collision/inertia fix, HUD-glyph guard, top-speed cap + accel, **5-speed gearbox** (drops McLaren's 4th), high-LOD force, Tombstone colour, Class-D menu badge, Vector emblem). |
-| `showcase` | modern exe + game data | Wire the M12 into the car Showcase as browse-index #12: history page, real stats, 8-slide slideshow, spinning Vector badge, re-grayed graph. Exe tables/remap in `patch_showcase.py`; art via `m12-car/install_m12_showcase.py`; spoken intro re-encoded to EA-XA and repacked into the narration VIVs by `m12-car/install_m12_narration.py`. |
-| `crashfix` | modern exe | Guard a pre-existing, intermittent race-load crash — a garbage AI track-node index is clamped instead of being dereferenced. |
-| `m12-car` | game data | The Vector M12's loose data & art — model + physics into `CARDATA.VIV`, textures, preview card + emblem + name into `MAIN.QFS`/`text.eng`, pitched engine banks, plus the Showcase art and EA-XA narration installers (see the per-script notes in the directory). |
-| `mclaren-colors` | modern exe | Car-colour system: relocates the stock 89-entry HSV palette to a `const` `.rdata` array expanded to **150** slots, repoints the accessor, and gives the McLaren F1 35 factory colours. The compiled `mclaren_palette.c` also carries the other recolours (Ferrari F50, Ferrari F355, Mustang Mach III, a single-colour Ford GT90, the FZR 2000's Isdera palette) and the M12's 6 Vector paints. |
-| `bonus-ai-cars` / `-modern` | retail exe / modern (asm source edit) | Let the opponent picker field the three bonus cars (Bomber/Tombstone/FZR) at new picker values 16–18. |
-| `class-d` | retail exe + modern exe + game data | Add a Class D opponent tier (picker value 19; each AI a round-robin bonus car) with its own preview card, gold "D" menu badge, and "Class D" label. Retail picker edit in `patch_class_d.py`; the modern-exe menu-badge wiring rides in `roster/patch_roster.py`; art/strings into `MAIN.QFS` + `text.eng`. |
-| `ai` | game data | Round-robin the mid/back grid AI personalities into the three fast/aggressive ones (`PRSONAL.DAT`). |
-| `ai-bonus-cars` | game data | Fix AI driving of the FZR 2000, Tombstone and Bomber by swapping their AI blobs in `CARDATA.VIV` for physics-matched donors; player car untouched. |
-| `particles` | modern exe | Denser tyre smoke / dust / snow / gravel. |
-| `tank` | game data | Wire the unused `TANK.geo` into the civilian traffic pool and give those traffic slots the semi's heavy physics. |
-| `hi-res` | retail exe + DDNFS shim | Raise the render/display resolution (game res branches in `nfs2sen.exe`; display/render res in `DDNFS.dll`). |
-| `draw-distance` | retail exe | Extend view distance; drop LOD/cull popping. |
-| `debug-cam` | retail exe | Force debug mode so the built-in free camera activates. |
-| `colors` | retail exe + game data | Give the FZR 2000 all the Ferrari F50 colours and the Tombstone all the Jaguar XJ220 colours (`DELTA.SJH` HSV-delta blocks). |
-| `fzr-colors` | modern exe (retired) | Old 6-colour FZR 2000 palette; superseded by `mclaren-colors`. |
-| `textures` | tool | EA FSH/QFS (SHPI + RefPack) codec — decode/inspect/extract texture bitmaps to PNG; reused by other mods. |
+Launch `nfs2se-modern.exe` from the game folder, with `SDL2.dll` present. The Vector M12 is the 16th
+car, selectable in the menus, with its own model, paints, audio, HUD, Showcase page, and a 5-speed
+gearbox tuned to the real car.
 
-Run a mod standalone with `python mods/<mod>/<script>.py apply` (`revert` / `status`
-where supported; some take `--exe <path>`).
+## The two targets
 
-## The car-colour system
+The mods address two builds of the same SE game:
 
-The engine keys a car's paint by a byte slot index shared across several **89-entry**
-tables: the HSV palette (`0x4AF473`, one bounds-free accessor at `0x45980A`), a per-car
-`{base,count}` table (`0x4ADD2F`), and a packed-RGBA minimap table. Every slot 0..88 is in
-use and slots ≥89 alias other data, so pushing a car past slot 88 means expanding every
-slot-keyed table in lockstep. `mclaren-colors` relocates the palette and minimap table to
-larger (**150-entry**) arrays and repoints their accessors; the minimap builder's loop
-bound (a signed `imm8` capped at 127) is widened with a `.text` trampoline. The McLaren F1
-moves to the new region (35 colours) and the Vector M12's 6 factory paints live at slots
-144–149. See `mods/mclaren-colors/patch_mclaren_colors.py` and `mclaren_palette.c`.
+- **modern** `nfs2se-modern.exe`: the subject of this guide. Rebuilt from the NFSIISE Glide/OpenGL +
+  SDL2 source port, then patched post-build. The Vector M12 lives here.
+- **retail** `nfs2sen.exe`: the stock software-renderer exe, patched in place and run through the
+  `DDNFS.dll` DDraw-to-SDL2 shim. Some mods (`hi-res`, `draw-distance`, `debug-cam`, `colors`,
+  retail `bonus-ai-cars`) target this one instead.
+
+Run any individual mod standalone with `python mods/<mod>/<script>.py apply` (`revert` / `status`
+where supported; some take `--exe <path>`). See [`mods.md`](mods.md) for the full list and what each
+one does.
