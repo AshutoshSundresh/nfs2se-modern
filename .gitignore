@@ -38,8 +38,7 @@ __pycache__/
 
 # M12 build outputs & bulky/copyrighted source material (regenerable; not mod source)
 # - *.dct: encoded showcase video (output of dct_encode.py)
-# - *.mp4: source video clip for the DCT encoder
-# - car*/ narration: dumped stock-car narration (extracted game audio, reference only)
+# - *.mp4: source video clip for the DCT encoder (BBC Top Gear; regenerate the .dct from it)
+# The stock-car narration under reference/narration/car*/ IS tracked (small decoded refs).
 *.dct
 *.mp4
-mods/m12-car/reference/narration/car*/
