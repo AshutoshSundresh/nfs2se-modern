@@ -1,0 +1,60 @@
+	*this installation is for Need For Speed 2 ONLY*
+	the installation for Need For Speed 2 SE is slightly different
+
+	First, create a new directory, wherever you want, and name it 
+backup. 
+
+	To install the car model and texture files, first go to the 
+gamedata\carmodel\pc directory located in your main need for speed 2 
+directory.  Then choose whatever car you want to replace in the game 
+(except for the MClaren, GT90, and Isdera) and move the GEO and QFS 
+files of that car into the backup folder.  Next, copy the 911gt1.geo 
+and 911gt1.qfs files into the pc directory and rename them the same 
+names of the two files you placed in backup.  For example, if you want 
+to replace the Jaguar in the game, move jagr.geo and jagr.qfs into the 
+backup folder.  Then, copy 959.geo and 959.qfs into the pc directory 
+and rename them jagr.geo and jagr.qfs respectively.  
+	model and texture file names:
+Espr = Lotus Esprit V8		Ff50 = Ferrari F50
+Gt90 = Ford GT90		Idgo = Ford Indigo
+Isde = Isdera Commendatore	Jagr = Jaguar XJ220
+Lgt1 = Lotus GT1		Mcf1 = McLaren F1
+Cala = Italdesign Cala
+
+	To install the performance file, open the gamedata\sim\cardata 
+directory and move the QDA file of the car you wish to replace to the 
+backup directory.  Next, copy the 911gt1.qda file to the cardata 
+directory and rename it the same name of the file you just moved to 
+backup.
+	performance file names:
+Pcala = Italdesign Cala		Pespr = Lotus Esprit V8
+Pff50 = Ferrari F50		Pgt90 = Ford GT90
+Pidgo = Ford Indigo		Pisde = Isdera Commendatore
+Pjagr = Jaguar XJ220		Plgt1 = Lotus GT1
+Pmcf1 = McLaren F1
+
+	To install the sound file, open the gamedata\audio\sfx\pc 
+directory and move the BNK file of the car you wish to replace to the 
+backup directory.  Then, copy 911gt1.bnk to the directory and rename it 
+the same name of the file it replaces.
+	note: you may not have this directory if you did not choose a 
+	      large enough installation when installing NFS2
+	sound file names:
+Ferf50 = Ferrari F50		Fgt90 = Ford GT90
+Findi = Ford Indigo		Idcala = Italdesign Cala
+Isd112i = Isdera Commendatore	Jxj220 = Jaguar XJ220
+Lesv8 = Lotus Esprit V8		Logt1 = Lotus GT1
+Macf1 = McLaren F1
+
+
+	To install the dashboard files, open the gamedata\dashhud\pc 
+directory and move the dsh**.MSK and dsh**.QFS files of the car you 
+wish to replace to the backup directory.  Then, copy gt1dash.msk and 
+gt1dash.qfs to the directory and rename them the names of the files 
+they replaced.
+	dash file names:
+dsh00 = McLaren F1	dsh05 = Lotus GT1
+dsh01 = Ferrari F50	dsh06 = Lotus Esprit V8
+dsh02 = Ford GT90	dsh07 = Italdesign Cala
+dsh03 = Ford Indigo	dsh08 = Isdera Commendatore
+dsh04 = Jaguar XJ220
