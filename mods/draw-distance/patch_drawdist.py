@@ -1,4 +1,4 @@
-"""Multiply NFS2SE view-distance constants for huge draw distance + no LOD/cull dropout.
+"""Multiply NFS2SE view-distance constants for huge draw distance.
 
 Found via Cheat Engine: the view-distance setup at code VA 0x434F5F writes three
 distances (scaled by track size + the low/med/high setting) into globals:
@@ -6,8 +6,8 @@ distances (scaled by track size + the low/med/high setting) into globals:
   0x4DB334 = LOD/cull distance   (base 60/110)
   0x4DB338 = LOD/cull distance   (base 92/150)
 Both code branches hold the base constants as `mov eax, imm32` (16.16 fixed).
-We multiply them: DRAW ~modest (FPS cost), LOD/CULL huge (cheap, keeps distant
-cars full-detail and un-culled). Fully reversible; SHA-independent (verifies the
+We multiply them by the factors below (DRAW raises FPS cost; LOD/CULL defaults to
+1x, i.e. left at stock). Fully reversible; SHA-independent (verifies the
 exact old immediate before writing).
 
     python mods/draw-distance/patch_drawdist.py apply

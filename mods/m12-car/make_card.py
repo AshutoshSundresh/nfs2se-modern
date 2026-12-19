@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the Vector M12 car-select preview card (assets/carg.png) from the user's artwork.
+"""Prepare the Vector M12 car-select preview card (assets/carg.png) from the source artwork.
 
 The source is already the exact card size (306x146), so this does NOT resize, crop, or overlay
 anything -- it keeps the source's authored RGBA (the transparent border/curve of the card shape),

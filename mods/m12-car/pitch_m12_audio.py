@@ -28,7 +28,7 @@ PCDIR = ROOT / "Need For Speed II SE" / "GAMEDATA" / "AUDIO" / "SFX" / "PC"
 DATA_OFF = 0xC0
 JOBS = [("SIDCALA.BNK", "sM12.bnk"), ("OIDCALA.BNK", "oM12.bnk")]
 
-# Tuned to a deep, growly Diablo V12 (user-approved).
+# Tuned to a deep, growly Diablo V12.
 DEF_F, DEF_DRIVE, DEF_MIX, DEF_BIAS, DEF_LOW = 0.72, 3.2, 0.72, 0.20, 0.35
 
 def ola_compress(sig, ratio, W=1024, Hs=256):

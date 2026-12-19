@@ -2,7 +2,7 @@
 
 North Country traffic spawns as carType 16 (OPP). carTypes 15/16/17 have no ptr%02d
 physics file (only 18..36 ship) -> default featherweight. We clone the school bus tune
-(PTR20.DAT, mass field[0]=6000, the heaviest) into new members PTR16.DAT (+PTR17.DAT).
+(PTR20.DAT, mass field[0]=6000, the heaviest) into a new member PTR16.DAT.
 
 CRITICAL: we APPEND the new members at the END of the member list. An earlier attempt
 inserted PTR17 in the middle, which shifted every later member's ORDINAL position and

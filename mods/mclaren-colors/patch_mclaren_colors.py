@@ -22,8 +22,8 @@ THIS PATCH (post-build, in-place, reversible via .mcbak):
      (the stock palette has no such block), deriving the array base = sig - 89*16;
   2) repoint the accessor's 4 base disp32s 0x4AF473.. -> &mclaren_ext_palette[0.. ] ;
   3) set McLaren's table entry (0x4ADD2F) base 60->89, count 6->35.
-Other cars keep slots 0..88 (identical copies baked into the array); only the McLaren moves
-to slots 89..123.  Requires the build to have compiled mclaren_palette.c (build.sh does).
+The McLaren moves to slots 89..123 and the F355 to 124..143; other cars keep slots 0..88.
+Requires the build to have compiled mclaren_palette.c (build.sh does).
 
     python patch_mclaren_colors.py apply | revert | status [--exe <path>]
 """
@@ -241,8 +241,8 @@ def apply(path: Path):
     FZR = 14; ISDE = 11
     d[tbl + FZR*2]     = d[tbl + ISDE*2]       # base  -> 72
     d[tbl + FZR*2 + 1] = d[tbl + ISDE*2 + 1]   # count -> 5
-    # 3) relocate the 89-entry minimap colour table to the 124-slot writable global and
-    #    bump its builder loop so slots 89..123 are covered (fixes black/absent minimap dots
+    # 3) relocate the 89-entry minimap colour table to the 150-slot writable global and
+    #    bump its builder loop so slots 89..149 are covered (fixes black/absent minimap dots
     #    and the OOB that crashed the 2nd race when the field is McLarens).
     ct_va = map_symbol_va(path, "mclaren_color_table")
     # current stock color_table VA = whatever the first read instruction references in THIS build

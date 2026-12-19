@@ -9,7 +9,7 @@ mode badge is untouched. This script supplies the "vec5" art it then loads.
 
 Input: mods/m12-car/assets/vector_wordmark.png -- an RGBA wordmark (opaque gold letters, transparent
 elsewhere). Adds TWO new SHPI entries "vec5" (highlighted) + "vecd" (dim = darkened), each a 16B image
-header (code 0x7b, palrel, w, h, 8 hotspot bytes copied from tko5 so it sits in the emblem slot) + w*h
+header (code 0x7b, palrel, w, h, 8 hotspot bytes copied from fzr5 (or tko5) so it sits in the emblem slot) + w*h
 indices + a code-0x2a palette (256 x 4-byte BGRA -- the format the menu renderer honours incl. alpha).
 Quantised to <=256 (colour,alpha) pairs. Names are exact 4 bytes "vec5"/"vecd". Reversible via backup.
 

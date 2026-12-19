@@ -14,17 +14,16 @@ copy-to-stack accessor, plus an init that builds the list and sets the car count
 
 This patch adds the M12 as showcase car #12:
   * Appends a small RWX PE section holding 13-entry copies of those 4 tables (entries 0..11 cloned
-    from the stock tables, entry 12 = the M12), three new name strings ("m12"/"sldm12"/"hism12"),
+    from the stock tables, entry 12 = the M12), four new name strings ("m12"/"sldm12"/"hism12"/"m12av"),
     and a tiny trampoline cave.
   * Repoints the 4 accessors + the init at the new tables, bumps every copy count 0Ch->0Dh and the
     affected stack reservations 0x30->0x40, and bumps the init car-count 0Ch->0Dh so index 12 is live.
-  * av[12] reuses av[0]'s pointer so the (skipped) Video button plays a stock clip instead of
-    crashing on a missing m12av.dct -- the user chose to skip the M12 intro video.
+  * av[12] -> "m12av" so the Video button plays the M12's own intro, M12AV.DCT. The clip name is read
+    from the global 13-entry table (not the clobbered stack copy; see the nav[] note further down).
   * The STAT-NUMBER accessor (sub_412E60 @0x41819a, three 12-entry stat-base tables) is NOT extended
-    in v1 (its stack stride would have to move and every downstream block read repatched). Instead its
-    entry is trampolined to CLAMP the car index to <=11, so the M12 safely shows a stock car's stat
-    numbers over its own (correct) stat panels. v2 will extend it + inject real text.eng records, and
-    add the history prose + a true Video-button gate.
+    (its stack stride would have to move and every downstream block read repatched). Instead its entry
+    is trampolined to CLAMP the car index to <=11, so the M12 keeps the stock Isdera's stat panels and
+    layout; a getText shim then swaps in the real M12 value strings while the stat flag is set.
 
 VAs are pattern-located (the rebuild does NOT preserve retail label VAs; data sits at +0x5377 but code
 does not). Whole-exe backup .showbak for revert. Run post-build, after mods/roster. Idempotent.
@@ -139,7 +138,7 @@ def apply(exe: Path):
     hist, info, slide, av = tbl12(T_HIST), tbl12(T_INFO), tbl12(T_SLIDE), tbl12(T_AV)
 
     # ---- build the new section payload; fill table entry[12] once string VAs are known ----
-    # layout: [hist13][info13][slide13][av13][strings][clamp cave]
+    # layout: [hist13][info13][slide13][av13][name strings][clamp/remap/ungray/entry caves][history strings+caves][stat strings+caves]
     body = bytearray()
     off_hist = 0;            body += b"\0" * 52
     off_info = len(body);    body += b"\0" * 52
@@ -158,7 +157,7 @@ def apply(exe: Path):
     body += bytearray(40)    # reserve showcase-button un-gray cave (issue: button grayed on M12)
     off_entry = len(body)
     body += bytearray(32)    # reserve showcase-entry carType 15->12 cave
-    # ---- history (Stage v2): Vector M12 caption + timeline strings, ptr table, flag, caves ----
+    # ---- history: Vector M12 caption + timeline strings, ptr table, flag, caves ----
     off_cap1 = len(body);  body += b"W8 Twin Turbo\0"       # big label (200,236)
     off_cap2 = len(body);  body += b"W2\0"                  # top-right label (350,41)
     off_cap3 = len(body);  body += b"M12 ASR\0"             # bottom-right label (350,236)
@@ -173,7 +172,7 @@ def apply(exe: Path):
     off_cave_hist = len(body); body += bytearray(160)       # reserve caption cave
     off_shim  = len(body);   body += bytearray(48)          # reserve timeline getText shim
     off_graph = len(body);   body += bytearray(40)          # reserve picker graph-gray cave
-    # ---- stats (Stage v2): real Vector M12 stat VALUE strings (19), ptr table, flag, shim ----
+    # ---- stats: real Vector M12 stat VALUE strings (19), ptr table, flag, shim ----
     #   order mirrors the stock Isdera value ids the M12 is clamped to: GENERAL 442..448 (price,
     #   status, weight, weight dist, length, width, height); PERF 611..615 (top speed, 0-60, 0-100,
     #   trans type, gearbox); MECH 534..540 (engine, displacement, hp, torque, max rpm, brakes, tires)
@@ -274,7 +273,7 @@ def apply(exe: Path):
     ucave += b"\xe9" + struct.pack("<i", UNGRAY_SKIP - (ungray_va + len(ucave) + 5))  # skip (Showcase stays enabled)
     body[off_ungray:off_ungray + len(ucave)] = ucave
 
-    # entry cave. Entering the showcase on a car sets browse-index = carType (0x417a37:
+    # entry cave. Entering the showcase on a car sets browse-index = carType (0x417a34:
     #   `xor eax,eax; mov al,[0x1114a9f]; mov [esp+0x168],eax`). For the M12 (carType 15) that is OOB
     #   of the 13-entry tables. This cave maps 15 -> 12 for BOTH the browse-index AND carType itself
     #   (carType must equal the browse-index inside the showcase; the exit-pop cave restores 15).
@@ -291,7 +290,7 @@ def apply(exe: Path):
 
     # history caption cave. The history screen draws 3 model-name captions from 4 carType-indexed
     #   word tables copied to the stack (A/B/C/D, exactly 12 entries -> index 12 (the M12) reads OOB
-    #   = the random credits text the user saw) and a timeline from table E (copied 15 entries, so
+    #   = random credits text) and a timeline from table E (copied 15 entries, so
     #   E[12] is in range but zero -> no timeline). The caption draw block starts at 0x41709e with
     #   `push 2 ; mov ebx,0xC8`; we detour it here. For a stock car (index < 12) replicate those two
     #   ops and rejoin at 0x4170a5. For the M12 draw the three Vector labels from direct .m12sc

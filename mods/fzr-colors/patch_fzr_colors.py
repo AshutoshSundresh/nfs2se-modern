@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Give the FZR 2000 (FUTR, car 14) a real 6-colour palette in nfs2se-modern.exe.
+"""Set the FZR 2000 (FUTR, car 14) garage-black palette slot in nfs2se-modern.exe.
 
 Stock FUTR ships with colorCount = 1 (a single dark-blue), so neither the player
 nor the AI has any colour choice, and the Class D code had to borrow out-of-range
 indices (which is how the hidden "ghost" easter egg at colour 88 got exposed).
 
-This patch, applied to the freshly built nfs2se-modern.exe:
-  1) sets FUTR's per-car colour count from 1 to 6, so the garage colour picker
-     (single player) AND the normal AI colour logic both offer 6 FZR colours;
-  2) overwrites FUTR's six global palette slots (71..76) with a curated set:
-        71 red, 72 black, 73 white/silver (Isdera), 74 blue, 75 gold, 76 green.
-The matching Class D asm pass (bonus_fzr_cols) cycles opponents through 71..76.
+This patch, applied to the freshly built nfs2se-modern.exe, leaves FUTR's per-car colour
+count and its global palette slots 71..76 at their stock values and only sets the
+garage-black slot 88 to the dark opponent black.
 
 Everything is located by CONTENT (the 15-entry colour-count table), so it keeps
 working even if the build layout shifts. Idempotent and reversible.

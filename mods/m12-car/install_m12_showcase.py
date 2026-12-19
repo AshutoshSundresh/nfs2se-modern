@@ -2,13 +2,14 @@
 """Install the Vector M12's Showcase art into the game's FEDATA/PC/ART tree.
 
 The main-menu Showcase (car showroom) pulls four per-car asset sets, all indexed by a LINEAR
-showcase index (see mods/roster/patch_showcase.py, which adds the M12 as showcase car #12):
+showcase index (see mods/showcase/patch_showcase.py, which adds the M12 as showcase car #12):
   * <car>.QFS          -- `back` 640x480 showroom backdrop + gnrl/mech/perf 361x143 stat-tab panels
   * SLD<car>[2..8].QFS -- up to 8 full-screen 640x480 slideshow frames (ART/SLIDES/)
   * HIS<mfr>.QFS       -- `back` 640x480 history collage + engl/fren/germ/itly/span/swed header words
-  * <car>av.dct        -- the intro VIDEO (skipped for the M12; the Video button is gated in the exe)
+  * <car>av.dct        -- the intro VIDEO (M12AV.DCT; the Video button plays it, wired in patch_showcase.py)
 
-Every showcase bitmap is code 0x78 (16-bit RGB565, blk=0). Rather than author SHPI files from
+Showcase panels/backdrops are code 0x78 (16-bit RGB565, blk=0); the manufacturer badge frames are
+code 0x7b (8-bit indexed). Rather than author SHPI files from
 scratch we CLONE a donor car's QFS (McLaren) and swap the pixel data of the named entries in place,
 preserving each entry's 16-byte header (hotspot/on-screen position). The M12 art matches the stock
 dimensions (history header words are within a few px -> resized to the donor's exact w,h so the swap

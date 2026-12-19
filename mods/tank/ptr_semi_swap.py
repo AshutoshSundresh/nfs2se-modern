@@ -1,15 +1,15 @@
-"""Give the tank-occupied traffic carTypes the semi's physics -- IN PLACE.
+"""Give the tank-occupied traffic carTypes the school bus's physics -- IN PLACE.
 
 Traffic physics = ptr%02d.DAT in CARDATA.VIV, keyed by carType (verified at exe
-0x43e5b4: carType 15-36 -> sprintf "ptr%02d"). Files exist only for 18..36. The semi
-is carType 21 -> PTR21.DAT (356 B, heavy). Every PTR*.DAT is 356 B, so we copy PTR21's
+0x43e5b4: carType 15-36 -> sprintf "ptr%02d"). Files exist only for 18..36. The school
+bus is carType 20 -> PTR20.DAT (356 B, heavy). Every PTR*.DAT is 356 B, so we copy PTR20's
 bytes over each DST carType's PTR file directly in the archive: no member added, no
 reorder, no offset/ordinal change (the described-data engine indexes VIV members by
 position -- structural edits corrupt traffic loading, as a mid-insert rebuild proved).
 
-Result: tanks that spawn as carTypes 18..23 load semi-weight physics. carTypes 16/17
-have no PTR file (default light physics) and are left as-is. The real semi (PTR21) and
-all other members are byte-identical to stock except the copied DST regions.
+Result: tanks that spawn as carTypes 18..23 load school-bus-weight physics. carTypes 16/17
+have no PTR file (default light physics) and are left as-is. Every member except the
+copied DST regions is byte-identical to stock.
 
     python ptr_semi_swap.py apply | revert | status
 """

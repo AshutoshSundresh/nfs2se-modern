@@ -22,7 +22,7 @@ select Bomber/Tombstone/FZR individually).
 |------|--------|--------|
 | `Need For Speed II SE/nfs2sen.exe` | picker entry + selection logic (code cave at VA `0x482D06`, data at `0x4D3900`) | `nfs2sen.exe.preclassd.bak` |
 | `FEDATA/PC/ART/MAIN.QFS` | new `clsd` 306x146 card | `MAIN.QFS.class-d.bak` |
-| `FEDATA/PC/TEXT/TEXT.ENG` | new "class D" string (record 1498) | `TEXT.ENG.class-d.bak` |
+| `FEDATA/PC/TEXT/TEXT.MET` + `TEXT.ENG` | "class D" label (record 124 overwritten in place) | `*.class-d.bak` |
 
 The exe patch is SHA-guarded to this project's original `nfs2sen.exe`
 (`467B2757...`); patched build is `46106CF4...`. Every helper was verified by
@@ -45,7 +45,7 @@ The opponent picker fetches each entry's preview card from `MAIN.QFS` by 4-char
 name via an in-exe pointer table indexed by menu value. The prior mod expanded
 that table (values 16-18 -> `carf/care/card`); Class D adds value 19 -> `clsd`.
 The picker's "extra options" list (label string IDs, VA `0x4C2F30`) gets one more
-entry (`class D`, text id 1501). Selection/validation/UI helpers in the code cave
+entry (`class D`, text id 0x15A). Selection/validation/UI helpers in the code cave
 treat 19 as a class everywhere except AI car assignment, where a round-robin
 counter yields car 12/13/14.
 

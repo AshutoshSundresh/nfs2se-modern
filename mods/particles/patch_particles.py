@@ -7,13 +7,11 @@ the tyres: 'sm'=smoke, 'di'=dirt, 'ga'=gravel, 'sn'=snow, 'gr'=grass frames out 
 RENDER/PC/FXTEXT.FSH + SFX.FSH.  It's a 2-D sprite system (can't be made volumetric), but
 we can make it emit far more readily, keep more puffs alive at once, and render softer.
 
-v2 — v1 was too timid (it only nudged the per-emit throttle, which is a milliseconds gate
-that already passes every frame, and only halved one slip threshold).  v2 hits the real
-limiters: the slip level needed before loose-surface spray triggers, and the cap on how many
-spray puffs may coexist; plus it lowers the per-type sprite alpha so the puffs read as
-translucent dust rather than solid blobs.
+The main limiters this patch hits: the slip level needed before loose-surface spray triggers,
+and the cap on how many spray puffs may coexist; plus it lowers the per-type sprite alpha so
+the puffs read as translucent dust rather than solid blobs.
 
-Each edit is in-place (no size change), located by a UNIQUE byte signature, and applied to a
+Each edit is in-place (no size change), located by a byte signature, and applied to a
 pristine copy restored from the .partbak backup first -- so it is fully re-tunable: edit the
 constants below and re-run `apply`.
 

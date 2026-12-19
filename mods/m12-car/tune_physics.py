@@ -5,11 +5,11 @@ m12.dat is a clone of the McLaren F1's base physics (mcf1.dat), so the M12 curre
 McLaren: too fast (McLaren F1 in-game ~240 mph, redline 7500 rpm). The real Vector M12 (Lamborghini
 5.7 V12, 492 bhp, ~189 mph, 0-60 ~4.8 s) is slower. `.dat` field map (524 B = 131 LE u32), derived by
 diffing stock cars:  off 0x04 = engine redline (rpm * 65536: McLaren 7500, Mustang 7000, GT90 6300);
-off 0x08..0x1c = gear ratios; off 0x24.. = torque/power curve.
+off 0x08..0x1c = per-gear top speeds (m/s fixed-16.16); off 0x24.. = torque/power curve.
 
-FIRST PASS: lower the redline so top speed lands near the M12's ~190 mph (the game's top speed tracks
-redline x top gear). Acceleration/handling can be tuned next from drive feel. In-place 4-byte edit
-(same size, no VIV rebuild); reversible via the .m12physbak snapshot of the 4 bytes.
+Lowers the redline, scales the 6 per-gear top speeds so the top gear lands near the M12's ~190 mph,
+and scales the torque/accel curves down. In-place edits (same size, no VIV rebuild); reversible via
+the full m12.dat snapshot (.m12datbak).
 
     python tune_physics.py apply | revert | status
 """

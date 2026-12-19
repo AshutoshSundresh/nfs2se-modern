@@ -11,9 +11,9 @@ Finding (verified against the game files):
     below the car's real potential -- e.g. the FZR AI is easy to beat while
     the McLaren AI (same car!) is hard.
 
-Fix: since the cars are physically McLaren F1s, give their AI the McLaren's
-own AI data (`pmcf1`). The AI's model then matches the real physics exactly
-and it drives them as well as it drives the McLaren.
+Fix: give each bonus car's AI the AI data of the nearest normal car by real
+physics (see MAP below). The AI's model then matches the car's physics and it
+drives the bonus car as well as it drives that donor.
 
 This touches ONLY AI data -- the player's car (base `*.dat` in CARDATA.VIV) is
 untouched, so the cars drive exactly the same when YOU drive them.

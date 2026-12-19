@@ -6,17 +6,15 @@ The moving-traffic pool the game spawns from is the civilian block, roster 16-23
     16 OPP  17 TRAF  18 CITR  19 COMC  20 SBUS  21 SEMI  22 VANA  23 QUAT
 
 Confirmed in-game: clamping all of 16-23 to TANK made every traffic car a tank.
-Each slot overwritten with TANK removes that stock civilian model, so to keep the
-normal traffic variety we only convert a FEW slots. apply() first restores the whole
-roster from the stock backup, then rewrites just TANK_SLOTS -> 'TANK'.
+Each slot overwritten with TANK removes that stock civilian model. apply() first
+restores the whole roster from the stock backup, then rewrites TANK_SLOTS -> 'TANK'.
 
 PHYSICS: traffic mass/handling comes from PTR<N>.DAT in CARDATA.VIV, keyed by carType
 NUMBER (PTR18..PTR36), not by model code. So a slot's physics is whatever PTR<slot>
 holds, regardless of which model sits there. Slot 21 = PTR21 = the SEMI's heavy tune.
 Putting TANK at slot 21 therefore gives the tank the semi's exact physics for free --
 heavy enough to crash into -- at the cost of the semi truck no longer spawning.
-(Slots 16/17 have no PTR file -> default featherweight physics; that's why the tank
-felt too light at slot 17.)
+(Slots 16/17 have no PTR file -> default featherweight physics.)
 
 Tune the mix by editing TANK_SLOTS (any subset of 16..36); each slot inherits its
 PTR<slot> physics. TANK.geo (CARDATA.VIV) + TANK.QFS (loose) already ship.

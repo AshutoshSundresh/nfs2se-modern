@@ -12,12 +12,12 @@ nfs2-car-roster-system):
     `MOV EBX,0x4ACBE3` @0x41465D. It is immediately followed by other data, so it is relocated
     (not extended in place).
   * carType 15 is the "CITR" traffic slot; its code in the master code table (0x4AFCA7) is repointed
-    "CITR"->"MCF1" so the new car loads the McLaren's model/physics/textures/AI (clone, no new art).
+    "CITR"->"M12" so the new car loads its own model/physics/textures (M12.QFS/m12.geo).
 
 THIS PATCH (reversible via .rosterbak):
   1. Write a 16-entry UTF-16 item string "`abcdefghijklmno" into a .text code cave (0x48769B).
   2. Repoint the a9d=3 loader @0x41465D from 0x4ACBE3 -> the cave, so the select offers 16 cars.
-  3. code table slot 15 @0x4AFCA7 "CITR" -> "MCF1".
+  3. code table slot 15 @0x4AFCA7 "CITR" -> "M12".
 Requires the player's unlock level to be 3 (bonus cars unlocked) so the a9d=3 string is in use;
 the trace confirmed a9d=3 on this save. If the cycle wrap turns out to be hardcoded (not the string
 length), the 16th entry will show but not be reachable -- that is the one remaining unknown the
@@ -44,11 +44,10 @@ GATE_VA   = 0x4510c4        # CMP EBP,0Fh (83 FD 0F) in the guarded code-table a
 GATE_OLD  = 0x0f            # rejects carType >= 15 -> raise to 0x10 so carType 15 passes
 
 # Per-car {baseSlot,count} colour table at 0x4ADD2F (byte pair, indexed by carType). carType 15 ships
-# as {0,0} -> "forced single colour" (the white the new car shows). Copy carType 0 (McLaren)'s pair
-# into carType 15 so the M12 inherits the McLaren's garage colour picker. Done by COPY (not a literal)
-# so it tracks whatever the mclaren-colors patch left car 0 as -- by build.sh order that patch runs
-# first, leaving car 0 = {89,35}. All those palette slots are already covered by the expanded minimap
-# colour_table, so no new lockstep expansion is needed. See memory nfs2-car-color-system.
+# as {0,0} -> "forced single colour" (the white the new car shows). Set carType 15 to {base 144,
+# count 6} so the M12 gets a garage colour picker over the 6 authentic Vector M12 factory paints
+# baked into mclaren_ext_palette[144..149]. Those palette slots are already covered by the expanded
+# minimap colour_table, so no new lockstep expansion is needed. See memory nfs2-car-color-system.
 COLOR_TABLE_VA = 0x4add2f
 COLOR_SRC_CAR  = 0   # McLaren F1 (clone donor)
 COLOR_DST_CAR  = 15  # the new M12
@@ -75,13 +74,11 @@ SEED_CMP_VA = 0x40e3d7     # 83 F8 0F (cmp eax,0Fh) in the seed loop; raise imm8
 PHYS_GATE_VA = 0x451074    # the imm8 byte of that CMP (opcode 83 38 at 0x451072)
 # (old base dword -> which relocated global). base-1 forms map to global-1.
 ARR_RELOC = [("g_m12_aa1", 0x1114aa1, 0x1114aa0), ("g_m12_abc", 0x1114abc, 0x1114abb)]
-# RELOCATION DISABLED. A full RE map (FUN_0040caa6 builder + FUN_00415830 cycle + FUN_0045980A render)
-# plus an exact-dword scan proved the arrays do NOT actually overlap any menu option: the options start
-# at 0x1114ab2 (DAT_01114ab2..ab9), so aa1[15]=0x1114ab0 and abc[15]=0x1114acb are a FREE GAP with ZERO
-# references anywhere in .text/.data. The half-applied relocation (render+indexed moved to g_m12_*, but
-# the cycle/builder direct refs and the .data option-value pointers left on stock 0x1114aa1) is what
-# split the colour system -> "every car white / every colour". So we keep the arrays at their stock
-# addresses (all 15 cars stay consistent) and just let the bound-16 seed populate car15's free slot.
+# RELOCATION DISABLED. Moving the whole 15-entry colour arrays was a dead end: a half-applied version
+# (render+indexed refs moved to g_m12_*, but the cycle/builder direct refs and the .data option-value
+# pointers left on stock 0x1114aa1) split the colour system -> "every car white / every colour". The
+# arrays stay at their stock addresses (all 15 cars stay consistent) and the bound-16 seed populates
+# car15's slot; the two menu-flag bytes that slot lands on are relocated instead (FLAG_RELOC below).
 RELOCATE_ARRAYS = False
 
 # --- MENU-FLAG RELOCATION (the real car15 colour fix) ---------------------------------------------
@@ -200,8 +197,8 @@ AUDIO_PLR_BASE  = 0x64                # local plain-pool stack array offset (pla
 # back to the cap. Capping only ABOVE the target leaves accel/gears untouched below it (no shift
 # hunting -- a plain velocity drag downshifted repeatedly; this does not). ~190 mph like the real M12.
 VCAP_MS      = 85.0                   # m/s top-speed cap (~190 mph); the real Vector M12 does ~189
-VCAP_ACC     = 0.875                  # accel: fraction of the per-frame speed GAIN kept. Bumped 0.50->0.875
-                                      #        (1.75x faster accel, by request). Capped at 1.0 (= full
+VCAP_ACC     = 0.875                  # accel: fraction of the per-frame speed GAIN kept (0.875 =
+                                      #        1.75x the base 0.50 gain). Capped at 1.0 (= full
                                       #        McLaren-base gain). Lower = slower. Live-tunable: float32 at
                                       #        VACC_F_VA in writable .text.
 # Tach/engine-note at top speed: 6th gear is tall (RPM ~69.5/m-s), so at the 190 cap the revs sit
@@ -209,7 +206,7 @@ VCAP_ACC     = 0.875                  # accel: fraction of the per-frame speed G
 # the car data, so we fix it at runtime: in 6th (detected by the live RPM/speed ratio being in 6th's
 # band) set RPM (obj+0x2f0, which drives BOTH the tach and the engine-sound pitch) to speed*89 so it
 # climbs to redline right at the cap. Only 6th is touched; other gears keep their natural revs.
-VRPM_K       = 89.0                   # RPM-per-(m/s) applied in 6th (user-tuned: redline at the cap)
+VRPM_K       = 89.0                   # RPM-per-(m/s) applied in 6th (redline at the cap)
 VRPM_LO      = 60.0                   # 6th-gear ratio band low  (6th unboosted ~69.5)
 VRPM_HI      = 91.0                   # 6th-gear ratio band high (excludes 5th ~92.5; boosted 6th = 89)
 VCAP_F_VA    = 0x487780               # float32 CAP  = VCAP_MS*65536 (raw-fixed speed threshold)
@@ -671,7 +668,7 @@ def apply(path: Path):
     vcap_done = bytes(d[v2f(d, VCAP_F_VA):v2f(d, VCAP_F_VA)+len(_vcap_blob())]) == _vcap_blob()
     if (imm == CAVE_VA and slot == SLOT15_NEW and cave == STR16 and gate == 0x10
             and guard_done and speed_done and inertia_done and hudg_done and audio_done and vcap_done):
-        print("already patched (16-car select, slot 15 = MCF1, gate + null-guard + fly-fix + inertia-fix + hud-glyph-fix + m12-audio + topspeed-cap)"); return
+        print("already patched (16-car select, slot 15 = M12, gate + null-guard + fly-fix + inertia-fix + hud-glyph-fix + m12-audio + topspeed-cap)"); return
     if imm not in (LOADER_OLD_IMM, CAVE_VA):
         raise SystemExit("loader imm @0x%x = 0x%x (expected 0x%x)" % (LOADER_VA, imm, LOADER_OLD_IMM))
     if slot not in (SLOT15_OLD, SLOT15_NEW):
