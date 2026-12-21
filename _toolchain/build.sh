@@ -55,4 +55,15 @@ python "$SRC/../../mods/crashfix/patch_crashfix.py" apply --exe "$OUT" || echo "
 echo "== post-build: allow traffic in full-grid (class) races as a live menu toggle =="
 rm -f "$OUT.ftbak"
 python "$SRC/../../mods/fullgrid-traffic/patch_fullgrid_traffic.py" apply --exe "$OUT" || echo "WARN: fullgrid-traffic patch failed"
+# == M12 physics tunes (GAME DATA, not the exe) ==
+# These edit CARDATA.VIV / PM12.DAT, not $OUT, and each re-tunes from a stable clean baseline (.pm12bak
+# / .m12datbak), so DON'T drop those backups here (unlike the exe-patch steps above). They need the M12
+# already installed (install_m12.py); on a game without it they warn and skip. Order matters:
+# tune_pfile sets mass/torque in the P-file, then handling_esprit overlays the Esprit handling onto it.
+echo "== post-build: M12 base physics (redline + 5-speed gear spacing) =="
+python "$SRC/../../mods/m12-car/tune_physics.py" apply || echo "WARN: m12 tune_physics failed"
+echo "== post-build: M12 engine (real Diablo V12 torque curve + mass) =="
+python "$SRC/../../mods/m12-car/tune_pfile.py" apply || echo "WARN: m12 tune_pfile failed"
+echo "== post-build: M12 handling (Lotus Esprit V8 grip/steering/brakes) =="
+python "$SRC/../../mods/m12-car/handling_esprit.py" apply || echo "WARN: m12 handling_esprit failed"
 echo "== DONE: $(stat -c %s "$OUT" 2>/dev/null) bytes =="

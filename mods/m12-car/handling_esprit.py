@@ -40,9 +40,9 @@ def apply():
             raise SystemExit("missing %s (run install_m12.py)" % f)
         bak = f.with_suffix(f.suffix + ".hdlbak")
         if not bak.exists():
-            shutil.copyfile(f, bak)                          # snapshot current (M12) P-file
-        d = bytearray(bak.read_bytes())                      # re-copy from the clean snapshot (idempotent)
-        for i in HANDLING_IDX:
+            shutil.copyfile(f, bak)                          # one-time pre-handling snapshot (for revert)
+        d = bytearray(f.read_bytes())                        # overlay onto the CURRENT P-file so tune_pfile's
+        for i in HANDLING_IDX:                               # mass/torque are kept; idempotent (same fields)
             d[i * 4:i * 4 + 4] = src[i * 4:i * 4 + 4]
         f.write_bytes(bytes(d))
     print("PM12.DAT: handling (grip/steering/brakes, fields 11-18 + 62-88) copied from Esprit V8; engine/gearing kept")
