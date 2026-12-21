@@ -145,8 +145,14 @@ INERTIA_SITE_OLD = bytes([0x51,0x55,0x89,0xC1,0x80,0xB8,0x8D,0x00,0x00,0x00,0x00
 INERTIA_CONT_VA  = 0x462863            # active continuation (the original JNZ target)
 INERTIA_CAVE_VA  = 0x4876e0            # free .text cave (after CARD_STR @0x4876d8); ~419 bytes free here
 INERTIA_CT       = 15
-INERTIA_VALS     = [(0xb4, 0x000B570A), (0xb8, 0x00001693),
+# Base = the McLaren's real inverse mass/inertia (the fly-on-touch fix). The M12 should drive like a
+# heavy barge, not the nimble McLaren it clones, so scale the whole inverse mass+inertia set by 0.30
+# (= ~3.3x mass and rotational inertia): heavier and far lazier to change direction (understeer, no
+# darting). Confirmed in-game. 0.3x keeps every term positive, so the fly-on-touch fix still holds.
+_INERTIA_BASE    = [(0xb4, 0x000B570A), (0xb8, 0x00001693),
                     (0xf4, 0x0022051E), (0xf8, 0x00000786), (0xfc, 0x00000000)]
+INERTIA_FACTOR   = 0.30
+INERTIA_VALS     = [(off, int(round(v * INERTIA_FACTOR))) for off, v in _INERTIA_BASE]
 
 # --- HUD GLYPH-INDEX GUARD (M12 HUD vanishes / garbles / crashes, per colour) ----------------------
 # ROOT CAUSE (confirmed by live Frida on the running game): the HUD element drawn by FUN_00479ec7 reads
