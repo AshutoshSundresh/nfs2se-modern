@@ -34,7 +34,7 @@ DEF_EXE = ROOT / "Need For Speed II SE" / "nfs2se-modern.exe"
 VCAP_F_VA = 0x487780            # float32 top-speed cap (m/s * 65536)
 VACC_F_VA = 0x487784           # float32 accel gain fraction
 ACC_REF = 0.875                # the McLaren-level baked accel (maps to McLaren p/w)
-ACC_TRIM = 1.25                # overall accel feel dial (pure p/w gave 0.376 = too weak; 1.25 -> ~0.47)
+ACC_TRIM = 1.35                # overall accel feel dial (pure p/w gave 0.376 = too weak; 1.35 -> ~0.51)
 ACC_LO, ACC_HI = 0.35, 1.0     # sane clamp so extreme data can't make it undrivable/overpowered
 
 
