@@ -55,6 +55,9 @@ python "$SRC/../../mods/crashfix/patch_crashfix.py" apply --exe "$OUT" || echo "
 echo "== post-build: allow traffic in full-grid (class) races as a live menu toggle =="
 rm -f "$OUT.ftbak"
 python "$SRC/../../mods/fullgrid-traffic/patch_fullgrid_traffic.py" apply --exe "$OUT" || echo "WARN: fullgrid-traffic patch failed"
+echo "== post-build: real traffic cars in full-grid bonus/Class-D races (bonus-traffic-fix) =="
+rm -f "$OUT.btfbak"
+python "$SRC/../../mods/bonus-traffic-fix/patch_bonus_traffic_fix.py" apply --exe "$OUT" || echo "WARN: bonus-traffic-fix patch failed"
 # == M12 physics tunes (GAME DATA, not the exe) ==
 # These edit CARDATA.VIV / PM12.DAT, not $OUT, and each re-tunes from a stable clean baseline (.pm12bak
 # / .m12datbak), so DON'T drop those backups here (unlike the exe-patch steps above). They need the M12
