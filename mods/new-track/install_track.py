@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Add a ninth track (track number 9) to the menu, with its own name, art and records.
 
-usage: python install_track.py <game dir> <save dir> <art dir> [name] [km] [miles] [--no-traffic]
+usage: python install_track.py <game dir> <save dir> <track folder> [name] [km] [miles] [--no-traffic]
 
-<save dir> is the .nfs2se folder in AppData. <art dir> holds the PNGs from build_track_art.py.
-The track's own files (TR09.TRK, TR09.COL, ...) must already be in GAMEDATA/TRACKS.
-Originals are kept next to each changed file as *.trk9bak; run with "revert" as the art dir to restore.
+<save dir> is the .nfs2se folder in AppData. <track folder> holds art/ (the PNGs from
+build_track_art.py) and tracks/ (TR09.* files laid out as in GAMEDATA/TRACKS). Files the track does not
+include are copied from the installed track 2.
+Originals are kept next to each changed file as *.trk9bak; run with "revert" as the track folder to restore.
 """
 import shutil
 import struct
@@ -255,6 +256,45 @@ def install_art(game, art, backup):
     return lx
 
 
+# ---------------------------------------------------------------- track files
+
+MIN_TRK = 0x90000       # the loader hangs on .TRK files under 563200 bytes
+FALLBACK = (["DATA/PC/SM0%d.DES", "PC/TR0%d.HRZ", "PC/TR0%d0.QFS", "PC/TR0%d0M.QFS",
+             "SE/TR0%d.DIS", "SE/TR0%d.HRZ", "SE/TR0%d.LGT"]
+            + [f"DATA/PC/TR0%d0{i}.CAN" for i in range(7)])
+
+
+def install_tracks(game, src, backup):
+    dst = game / "GAMEDATA/TRACKS"
+    for f in FALLBACK:
+        if not (src / (f % 9)).exists():
+            shutil.copyfile(dst / (f % 2), dst / (f % 9))
+    amb = game / "GAMEDATA/AUDIO/SFX/PC"
+    shutil.copyfile(amb / "TRAMB02.BNK", amb / "TRAMB09.BNK")
+    for p in src.rglob("*"):
+        if p.is_file():
+            data = p.read_bytes()
+            if p.suffix.upper() == ".TRK":
+                data = data.ljust(MIN_TRK, b"\0")
+            (dst / p.relative_to(src)).write_bytes(data)
+    add_sky(dst / "SE/SKY.FSH", backup)
+
+
+def add_sky(path, backup):
+    """CLD<track number> must exist: append CLD9 as a copy of CLD2."""
+    d = path.read_bytes()
+    n = struct.unpack_from("<I", d, 8)[0]
+    ents = [(d[16 + 8 * i:20 + 8 * i], struct.unpack_from("<I", d, 20 + 8 * i)[0]) for i in range(n)]
+    at = dict(ents)
+    if b"CLD9" in at:
+        return
+    blob = d[at[b"CLD2"]:at[b"CLD3"]]
+    backup(path)
+    path.write_bytes(d[:4] + struct.pack("<II", len(d) + 8 + len(blob), n + 1) + d[12:16]
+                     + b"".join(t + u32(o + 8) for t, o in ents) + b"CLD9" + u32(len(d) + 8)
+                     + d[16 + 8 * n:] + blob)
+
+
 # ---------------------------------------------------------------- records
 
 def install_records(game, save, km):
@@ -302,13 +342,15 @@ def main():
             shutil.copyfile(p, b)
 
     exe = game / "nfs2se-modern.exe"
-    for need in (game / "GAMEDATA/TRACKS/SE/TR09.TRK", exe):
+    art, tracks = Path(sys.argv[3]) / "art", Path(sys.argv[3]) / "tracks"
+    for need in (tracks / "SE/TR09.TRK", art / "info_rec6.png", exe):
         if not need.exists():
             raise SystemExit(f"missing {need}")
-    logo = Image.open(Path(sys.argv[3]) / "info_rec6.png")
+    logo = Image.open(art / "info_rec6.png")
     text, name_id = add_text((game / "text.eng").read_bytes(), name)
     patched = patch_exe(exe.read_bytes(), name_id, LOGO_CENTRE[0] - logo.width // 2, km, miles, traffic)
-    install_art(game, Path(sys.argv[3]), backup)
+    install_tracks(game, tracks, backup)
+    install_art(game, art, backup)
     install_records(game, save, km)
     for p, b in ((game / "text.eng", text), (exe, patched)):
         backup(p)
