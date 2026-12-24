@@ -18,7 +18,6 @@ global inControlAssignMode
 extern SDL_NumJoysticks_wrap
 extern SDL_GetTicks_wrap
 extern SDL_Delay_wrap
-extern nfslogid
 
 extern iSNDdirectsetfunctions_wrap
 extern iSNDdllversion_
@@ -102829,7 +102828,7 @@ loc_44F811:
 bonus_clampA_do:
 	push edx
 	mov edx, [eax]
-	cmp edx, 10h ; m12: id 15 is the loadable Vector M12 -> only clamp id>=16 (traffic/overflow)
+	cmp edx, 40h ; 15 = Vector M12, 18-36 = traffic, above that is garbage
 	jb bonus_clamp_ok
 	push eax
 	call bonus_rr
@@ -103286,13 +103285,13 @@ bonus_spB_do:
 	je bonus_sp_classd
 	cmp byte [byte_512F42], 13h
 	je bonus_sp_classd
-	cmp edx, 10h
+	cmp edx, 40h ; 15 = Vector M12, 18-36 = traffic, above that is garbage
 	jb bonus_spawn_done
 	cmp edx, 13h
 	ja bonus_spawn_done
 	jmp bonus_sp_rr
 bonus_sp_classd:
-	cmp edx, 10h ; m12: id 15 is the loadable Vector M12 -> only clamp id>=16 (traffic/overflow)
+	cmp edx, 40h ; 15 = Vector M12, 18-36 = traffic, above that is garbage
 	jb bonus_spawn_done
 bonus_sp_rr:
 	push eax
@@ -118085,7 +118084,7 @@ loc_45B3C4:
 	cmp byte [byte_512DF5], 13h
 	ja bonus_cfg_ok
 bonus_cfg_doclamp:
-	cmp eax, 10h ; m12: id 15 is the loadable Vector M12 -> only clamp id>=16 (traffic/overflow)
+	cmp eax, 40h ; 15 = Vector M12, 18-36 = traffic, above that is garbage
 	jb bonus_cfg_ok
 	push edx
 	push ecx

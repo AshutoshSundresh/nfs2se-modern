@@ -1,30 +1,21 @@
 #!/usr/bin/env python3
-"""Encode an MP4 (or any ffmpeg-readable video) into NFS2 SE's .DCT movie format.
+"""Encode a video as a .DCT movie, the format of the Showcase clips in FEDATA/PC/MOVIES.
 
-NFS2 SE showcase intro clips (FEDATA/PC/MOVIES/*AV.DCT) are EA "SCHl" streams carrying
-PlayStation **MDEC version 2** video frames (in `mTCD` blocks) interleaved with EA-ADPCM audio
-(in `SCDl` blocks). ffmpeg can DECODE this format but has no encoder/muxer, so this module writes
-one from scratch, reverse-engineered + validated frame-exact against ffmpeg's decoder:
+    python mods/m12-car/dct_encode.py <input video> <output.dct> [--check] [--no-audio] [--sec N]
 
-  * video 304x224, 15 fps, column-major macroblocks, blocks ordered Cr,Cb,Y1-4 (4:2:0)
-  * each 8x8 block: signed 10-bit absolute DC, then AC run/level via MPEG-1 table B.14
-    (sign bit per code; escape = 000001 + run6 + level10; EOB = 10)
-  * bitstream = 16-bit little-endian words, bits consumed MSB-first
-  * dequant: coef * Q[k], Q = the per-position matrices fitted below (DC Q[0]=2)
-  * mTCD payload: <u32 0><u16 w><u16 h><u16 nChunks><u16 0x3800><u16 qscale=1><u16 ver=2><bitstream>
-    nChunks = ceil(mdec_halfwords/2) rounded up to a multiple of 32
-  * audio: EA-ADPCM, 22050 Hz stereo, interleaved one SCDl per video frame
+--check decodes the result with ffmpeg and prints how close it is to the source.
 
-Uses ffmpeg (bundled via imageio_ffmpeg) only to DECODE the source MP4. Validate with
-`--check`: re-decodes the written .DCT with ffmpeg and prints video PSNR vs the source.
-
-    python mods/m12-car/dct_encode.py <input.mp4> <output.dct> [--check]
+The file is an EA "SCHl" stream: PlayStation MDEC version 2 video (mTCD blocks, 304x224, 15 fps) and EA-ADPCM
+audio (SCDl blocks, 22050 Hz stereo). Blocks are stored column by column as Cr, Cb, Y1-Y4, each with a 10-bit DC
+value and MPEG-1 table B.14 codes, in 16-bit little-endian words.
 """
-from __future__ import annotations
-import struct, sys, subprocess
-import numpy as np
-from scipy.fftpack import dctn
+import struct
+import subprocess
+import sys
+
 import imageio_ffmpeg
+import numpy as np
+from scipy.fft import dctn
 
 W, H, FPS, ARATE = 304, 224, 15, 22050
 FF = imageio_ffmpeg.get_ffmpeg_exe()
@@ -35,17 +26,11 @@ RUN = [0]*40+[1]*18+[2]*5+[3]*4+[4]*3+[5]*3+[6]*3+[7]*2+[8]*2+[9]*2+[10]*2+[11]*
 LEV = list(range(1,41))+list(range(1,19))+list(range(1,6))+list(range(1,5))+[1,2,3]*3+[1,2]*10+[1]*15
 ENC = {(RUN[i], LEV[i]): VLC[i] for i in range(111)}
 ZZ = [0,1,8,16,9,2,3,10,17,24,32,25,18,11,4,5,12,19,26,33,40,48,41,34,27,20,13,6,7,14,21,28,35,42,49,56,57,50,43,36,29,22,15,23,30,37,44,51,58,59,52,45,38,31,39,46,53,60,61,54,47,55,62,63]
-# Per-position dequant matrix, measured directly against the EA-MDEC decoder (via ffmpeg) by
-# decoding single-coefficient test frames and reading back each basis's effective multiplier,
-# then symmetrized across the diagonal. Round-trip ffmpeg PSNR 39 dB (the old hand-fit matrices
-# were ~3.6x too coarse -> 27 dB and heavy 8x8 blocking). PSX-MDEC uses one quant table for both
-# luma and chroma, so QY=QU=QV.
-QY = np.array([2.00,1.67,1.85,2.96,3.00,2.96,3.15,3.71,1.67,2.05,2.52,2.70,2.96,3.44,3.70,3.70,1.85,2.52,3.27,3.28,3.15,3.79,4.03,4.48,2.96,2.70,3.28,3.44,2.96,3.96,4.21,4.94,3.00,2.96,3.15,2.96,4.00,4.47,4.46,5.46,2.96,3.44,3.79,3.96,4.47,4.94,5.46,7.05,3.15,3.70,4.03,4.21,4.46,5.46,6.68,7.88,3.71,3.70,4.48,4.94,5.46,7.05,7.88,10.31], float)
-QU = QY
-QV = QY
+# Quantisation per coefficient, measured from ffmpeg's decoder. The same table is used for luma and chroma.
+Q = np.array([2.00,1.67,1.85,2.96,3.00,2.96,3.15,3.71,1.67,2.05,2.52,2.70,2.96,3.44,3.70,3.70,1.85,2.52,3.27,3.28,3.15,3.79,4.03,4.48,2.96,2.70,3.28,3.44,2.96,3.96,4.21,4.94,3.00,2.96,3.15,2.96,4.00,4.47,4.46,5.46,2.96,3.44,3.79,3.96,4.47,4.94,5.46,7.05,3.15,3.70,4.03,4.21,4.46,5.46,6.68,7.88,3.71,3.70,4.48,4.94,5.46,7.05,7.88,10.31], float)
 
 
-def _encode_block(bits, px, Q):
+def _encode_block(bits, px):
     qc = np.round(dctn(px - 128.0, norm='ortho').ravel() / Q).astype(int)
     hw = 1  # DC halfword
     bits.append((int(np.clip(qc[0], -512, 510)) & 0x3FF, 10))  # 511 (0x1ff) is reserved end-of-frame
@@ -58,7 +43,7 @@ def _encode_block(bits, px, Q):
         if zz[i] == 0:
             run += 1; i += 1; continue
         lvl = int(zz[i]); al = abs(lvl)
-        if run < 64 and (al, ) and (run, al) in ENC and al <= 40:
+        if (run, al) in ENC:
             c, b = ENC[(run, al)]; bits.append((c, b)); bits.append((0 if lvl > 0 else 1, 1))
         else:
             bits.append((1, 6)); bits.append((run & 0x3F, 6)); bits.append((lvl & 0x3FF, 10))
@@ -71,13 +56,11 @@ def encode_frame(Y, U, V):
     bits, hw = [], 0
     for mx in range(W // 16):
         for my in range(H // 16):
-            hw += _encode_block(bits, V[my*8:my*8+8, mx*8:mx*8+8], QV)   # Cr
-            hw += _encode_block(bits, U[my*8:my*8+8, mx*8:mx*8+8], QU)   # Cb
+            hw += _encode_block(bits, V[my*8:my*8+8, mx*8:mx*8+8])   # Cr
+            hw += _encode_block(bits, U[my*8:my*8+8, mx*8:mx*8+8])   # Cb
             for dy, dx in ((0,0),(0,8),(8,0),(8,8)):
-                hw += _encode_block(bits, Y[my*16+dy:my*16+dy+8, mx*16+dx:mx*16+dx+8], QY)
-    # end-of-frame marker: the game's bitstream expander (FUN_0049a876) has NO block counter --
-    # it reads 10-bit DC fields until one equals 0x1ff, then stops. ffmpeg is block-count-driven so
-    # it decoded fine without this, but the game runs off the end of the buffer and crashes. Emit it.
+                hw += _encode_block(bits, Y[my*16+dy:my*16+dy+8, mx*16+dx:mx*16+dx+8])
+    # end of frame: ffmpeg does not need it, but the game reads on until it finds this
     bits.append((0x1ff, 10))
     # pack MSB-first, then byteswap 16-bit words to storage order
     flat = []
@@ -96,17 +79,13 @@ def encode_frame(Y, U, V):
     return hdr + bytes(sw)
 
 
-# ---- EA ADPCM (R1) encoder: interleaved stereo, 22050. Validated: decode matches ffmpeg to 65 dB.
-# per group of 28 stereo samples: byte0=(coefL<<4)|coefR, byte1=(shiftL<<4)|shiftR, then 28 bytes
-# (hi nibble = L, lo nibble = R). Decode: sample = ((signed4(nib)<<12) >> shift) + ((c1*p1+c2*p2)>>8).
+# EA ADPCM: groups of 28 stereo samples. Two bytes of filter and shift, then 28 bytes with left in the high nibble.
 EATAB1 = [0, 240, 460, 392]
 EATAB2 = [0, 0, -208, -220]
 
 
 def _best_group(samples, prev):
-    """Pick (coef, shift) minimizing closed-loop error for a 28-sample mono group. Returns coef,shift,nibbles,new_prev.
-    The shift is grown until the CLOSED-LOOP residuals no longer clamp (reconstructed predictor drift can push
-    residuals past the 4-bit range, which an open-loop shift estimate misses -> that was the 15 dB noise)."""
+    """Filter and shift with the smallest error for 28 samples. The shift grows until nothing clips."""
     best = None
     for coef in range(4):
         c1, c2 = EATAB1[coef], EATAB2[coef]
@@ -179,12 +158,10 @@ def build(src_mp4, out_dct, do_audio=True, max_sec=None):
         aud = np.frombuffer(ap, np.int16).reshape(-1, 2).astype(np.int64)
     else:
         aud = np.zeros((nframes*(ARATE//FPS), 2), np.int64)
-    spf = ARATE // FPS  # audio samples per video frame
     ys, cs = W*H, (W//2)*(H//2)
 
     out = bytearray()
-    # SCHl header: the stock PT header (stereo, EA-ADPCM compression 7, 22050 Hz) verbatim, with the
-    # numsamples field (tag 0x85, 3-byte big-endian) patched to this clip's total.
+    # header of a stock clip with its own sample count (tag 85)
     nsamp = int(aud.shape[0]) if do_audio else nframes * (ARATE // FPS)
     pt = bytearray.fromhex("50540000000102060165fd85030cd4888201028301078a0400000000ff000000")
     ns_pos = pt.find(b"\x85\x03") + 2

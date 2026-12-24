@@ -1,0 +1,310 @@
+diff --git a/src/Glide2x/OpenGL2.c b/src/Glide2x/OpenGL2.c
+index 7b20d76..a53724e 100644
+--- a/src/Glide2x/OpenGL2.c
++++ b/src/Glide2x/OpenGL2.c
+@@ -41,6 +41,7 @@ static PFNGLFRAMEBUFFERRENDERBUFFERPROC glFramebufferRenderbuffer;
+ static PFNGLCHECKFRAMEBUFFERSTATUSPROC glCheckFramebufferStatus;
+ static PFNGLDELETERENDERBUFFERSPROC glDeleteRenderbuffers;
+ static PFNGLDELETEFRAMEBUFFERSPROC glDeleteFramebuffers;
++static PFNGLGENERATEMIPMAPPROC glGenerateMipmap;
+ #endif
+ 
+ #include <signal.h>
+@@ -54,6 +55,30 @@ BOOL framebufferError = false;
+ 	#undef far
+ #endif
+ 
++/* ===== NFS2 remaster pipeline (added) ===== */
++#ifndef GL_GENERATE_MIPMAP
++#define GL_GENERATE_MIPMAP 0x8191
++#endif
++#ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
++#define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
++#endif
++#ifndef GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
++#define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
++#endif
++#ifndef GL_TEXTURE_LOD_BIAS
++#define GL_TEXTURE_LOD_BIAS 0x8501
++#endif
++#define REMASTER_SSAA   2.0f   /* game-framebuffer supersample (1=off; 1.5/2 = sharper AA, costs GPU fill) */
++#define REMASTER_ANISO  16.0f  /* anisotropic texture filtering level (clamped to GPU max at runtime) */
++#define REMASTER_LOD_BIAS (-0.5f) /* negative mip LOD bias -> crisper textures (aniso+SSAA tame aliasing) */
++
++/* Sense-of-speed: radial motion blur scaled by the car's real speed.
++   REMASTER_SPEED_ADDR = VA of the player-speed game global (0 => speed FX stay off,
++   lens flare still active). Set once the address is known (CE or static RE). */
++#define REMASTER_SPEED_ADDR   0u      /* e.g. 0x4DXXXX; 0 = disabled */
++#define REMASTER_SPEED_FIXED  1       /* 1 = value is 16.16 fixed-point, 0 = plain float */
++#define REMASTER_SPEED_MAX    75.0f   /* speed that maps to full effect (tune to top speed) */
++
+ /* Matrix 4x4 */
+ 
+ static float g_matrix[16];
+@@ -173,12 +198,54 @@ const char g_fShaderDispSrc[] =
+ 
+ 	"uniform sampler2D uTextureSampler;"
+ 	"uniform float uGamma;"
++	"uniform float uTexelW;"
++	"uniform float uTexelH;"
++	"uniform float uSpeed;"
++
++	"vec3 nfsSamp(vec2 u) { return texture2D(uTextureSampler, u).rgb; }"
++	"vec3 nfsBright(vec3 col) {"
++		"float l = dot(col, vec3(0.299, 0.587, 0.114));"
++		"return col * (max(l - 0.60, 0.0) / max(l, 0.001));"
++	"}"
+ 
+ 	"void main()"
+ 	"{"
+-		"vec4 texture = texture2D(uTextureSampler, vTexCoord);"
+-		"texture.rgb = pow(texture.rgb, vec3(1.0 / uGamma));"
+-		"gl_FragColor = texture;"
++		"vec2 uv = vTexCoord;"
++		"vec3 c = texture2D(uTextureSampler, uv).rgb;"
++		/* unsharp mask (4-tap) for crisp edges */
++		"vec3 bl = (texture2D(uTextureSampler, uv + vec2(uTexelW, 0.0)).rgb"
++		          "+ texture2D(uTextureSampler, uv - vec2(uTexelW, 0.0)).rgb"
++		          "+ texture2D(uTextureSampler, uv + vec2(0.0, uTexelH)).rgb"
++		          "+ texture2D(uTextureSampler, uv - vec2(0.0, uTexelH)).rgb) * 0.25;"
++		"c += (c - bl) * 0.45;"
++		/* speed-scaled radial motion blur (uSpeed 0..1; stronger toward edges) */
++		"float edge = clamp(dot(uv - 0.5, uv - 0.5) * 4.0, 0.0, 1.0);"
++		"float ramt = uSpeed * edge * 0.18;"
++		"if (ramt > 0.001) {"
++			"vec3 rb = vec3(0.0);"
++			"for (int i = 1; i <= 6; i++) {"
++				"rb += texture2D(uTextureSampler, uv - (uv - 0.5) * (ramt * float(i) / 6.0)).rgb;"
++			"}"
++			"c = mix(c, rb / 6.0, clamp(uSpeed * edge * 0.9, 0.0, 0.75));"
++		"}"
++		/* wide soft bloom: bright-pass sampled from progressively blurred mip levels */
++		"vec3 bloom = nfsBright(texture2D(uTextureSampler, uv, 3.0).rgb) * 0.5"
++		           "+ nfsBright(texture2D(uTextureSampler, uv, 4.5).rgb) * 0.8"
++		           "+ nfsBright(texture2D(uTextureSampler, uv, 6.0).rgb) * 1.0;"
++		"c += bloom * 0.55;"
++		/* contrast S-curve around mid grey */
++		"c = (c - 0.5) * 1.10 + 0.5;"
++		/* vibrance / saturation */
++		"float lum = dot(c, vec3(0.299, 0.587, 0.114));"
++		"c = mix(vec3(lum), c, 1.22);"
++		/* subtle warm cinematic tint */
++		"c *= vec3(1.025, 1.0, 0.97);"
++		/* gamma */
++		"c = pow(max(c, vec3(0.0)), vec3(1.0 / uGamma));"
++		/* vignette */
++		"vec2 dd = uv - 0.5;"
++		"c *= clamp(1.0 - dot(dd, dd) * 0.5, 0.0, 1.0);"
++		"gl_FragColor = vec4(clamp(c, vec3(0.0), vec3(1.0)), 1.0);"
+ 	"}"
+ ;
+ 
+@@ -257,7 +324,7 @@ static GLint g_aPositionLoc, g_aTexCoordLoc, g_aColorLoc, g_aFogLoc, g_uMatrixLo
+ 
+ /* GLSL display */
+ static GLuint g_vShaderDisp, g_fShaderDisp, g_shaderProgramDisp;
+-static GLint g_aPositionLocDisp, g_aTexCoordLocDisp, g_uGammaLocDisp;
++static GLint g_aPositionLocDisp, g_aTexCoordLocDisp, g_uGammaLocDisp, g_uTexelWLocDisp, g_uTexelHLocDisp, g_uSpeedLocDisp;
+ 
+ /* Framebuffer */
+ static uint32_t g_framebuffer;
+@@ -395,6 +462,9 @@ static inline BOOL loadShaders()
+ 		g_aTexCoordLocDisp = glGetAttribLocation(g_shaderProgramDisp, "aTexCoord");
+ 
+ 		g_uGammaLocDisp = glGetUniformLocation(g_shaderProgramDisp, "uGamma");
++		g_uTexelWLocDisp = glGetUniformLocation(g_shaderProgramDisp, "uTexelW");
++		g_uTexelHLocDisp = glGetUniformLocation(g_shaderProgramDisp, "uTexelH");
++		g_uSpeedLocDisp = glGetUniformLocation(g_shaderProgramDisp, "uSpeed");
+ 
+ 		glUseProgram(g_shaderProgramDisp);
+ 		glUniform1i(glGetUniformLocation(g_shaderProgramDisp, "uTextureSampler"), 0);
+@@ -426,6 +496,7 @@ static void destroyFrameBuffer()
+ static void createFrameBuffer()
+ {
+ 	int32_t shorterEdge = fixedFramebufferSize ? SDL_min(initialWinWidth, initialWinHeight) : SDL_min(winWidth, winHeight);
++	shorterEdge = (int32_t)(shorterEdge * REMASTER_SSAA);
+ 	if (g_framebufferHeight == shorterEdge)
+ 		return;
+ 
+@@ -441,7 +512,8 @@ static void createFrameBuffer()
+ 	glBindTexture(GL_TEXTURE_2D, g_framebufferTexture);
+ 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+ 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (!fixedFramebufferSize || !framebufferLinearFiltering) ? GL_NEAREST : GL_LINEAR);
+-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++	/* mipmapped: trilinear minification for clean SSAA downsample + source for mip-based bloom */
++	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+ 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+ 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+ 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_framebufferTexture, 0);
+@@ -557,6 +629,7 @@ static void createContext()
+ 	glCheckFramebufferStatus = SDL_GL_GetProcAddress("glCheckFramebufferStatus");
+ 	glDeleteFramebuffers = SDL_GL_GetProcAddress("glDeleteFramebuffers");
+ 	glDeleteRenderbuffers = SDL_GL_GetProcAddress("glDeleteRenderbuffers");
++	glGenerateMipmap = SDL_GL_GetProcAddress("glGenerateMipmap");
+ 
+ 	BOOL ok = true;
+ 	ok &= !!glGetShaderiv;
+@@ -591,6 +664,7 @@ static void createContext()
+ 	ok &= !!glCheckFramebufferStatus;
+ 	ok &= !!glDeleteRenderbuffers;
+ 	ok &= !!glDeleteFramebuffers;
++	ok &= !!glGenerateMipmap;
+ 	if (!ok)
+ 	{
+ 		contextError = true;
+@@ -643,11 +717,32 @@ static void destroyContext()
+ 
+ static void setTextureFiltering()
+ {
+-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++	/* trilinear: mipmaps are generated with glGenerateMipmap after each upload
++	   (works on core + compat), so this min filter is always mip-complete. */
++	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+ 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, linearFiltering ? GL_LINEAR : GL_NEAREST);
+ 
+ 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+ 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++
++	/* anisotropic filtering (EXT_texture_filter_anisotropic, near-universal), clamped to
++	   the GPU's real maximum queried once -> avoids GL_INVALID_VALUE on GPUs that cap < 16 */
++	{
++		static float maxAniso = 0.0f;
++		float aniso = REMASTER_ANISO;
++		if (maxAniso == 0.0f)
++		{
++			glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maxAniso);
++			if (maxAniso < 1.0f)
++				maxAniso = 1.0f;
++		}
++		if (aniso > maxAniso)
++			aniso = maxAniso;
++		glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso);
++	}
++
++	/* slight negative mip LOD bias -> sharper textures at distance/angle */
++	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, REMASTER_LOD_BIAS);
+ }
+ 
+ static void uploadTexture(TextureInfo *ti)
+@@ -678,6 +773,10 @@ static void uploadTexture(TextureInfo *ti)
+ 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, ti->size, ti->size, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, ti->data);
+ 			break;
+ 	}
++
++	/* build mipmap chain for trilinear filtering (P_8 is mipmapped in grTexSource) */
++	if (ti->fmt != GR_TEXFMT_P_8)
++		glGenerateMipmap(GL_TEXTURE_2D);
+ }
+ 
+ static void recreateContext()
+@@ -819,6 +918,10 @@ REALIGN STDCALL void grBufferSwap(int swap_interval)
+ 
+ 	useGameProgram(false);
+ 
++	glUniform1f(g_uTexelWLocDisp, 1.0f / (float)(g_framebufferHeight * 4 / 3));
++	glUniform1f(g_uTexelHLocDisp, 1.0f / (float)g_framebufferHeight);
++	glUniform1f(g_uSpeedLocDisp, 0.0f);
++
+ 	GLint viewportSize[4] = {};
+ 	glGetIntegerv(GL_VIEWPORT, viewportSize);
+ 
+@@ -852,6 +955,7 @@ REALIGN STDCALL void grBufferSwap(int swap_interval)
+ 	glScissor (xOffset, winHeight - scaledMaxY - yOffset, scaledMaxX, scaledMaxY);
+ 
+ 	glBindTexture(GL_TEXTURE_2D, g_framebufferTexture);
++	glGenerateMipmap(GL_TEXTURE_2D); /* mip chain for SSAA downsample + bloom */
+ 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+ 	glBindTexture(GL_TEXTURE_2D, 0);
+ 
+@@ -1177,6 +1281,7 @@ REALIGN STDCALL void grTexSource(GrChipID_t tmu, uint32_t startAddress, uint32_t
+ 			g_tmpTexture[i] = ((value >> 16) & 0x000000FF) | ((value << 16) & 0x00FF0000) | (value & 0xFF00FF00);
+ 		}
+ 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_tmpTexture);
++		glGenerateMipmap(GL_TEXTURE_2D);
+ 		ti->palette = g_palette;
+ 	}
+ }
+diff --git a/src/User32.c b/src/User32.c
+index a1cb0c7..abf933b 100644
+--- a/src/User32.c
++++ b/src/User32.c
+@@ -137,7 +137,38 @@ REALIGN STDCALL BOOL GetMessageA_wrap(MSG *msg, void *hWnd, uint32_t wMsgFilterM
+ 					if (event.key.keysym.sym == SDLK_RETURN && (event.key.keysym.mod & KMOD_LALT))
+ 					{
+ 						if (!event.key.repeat)
+-							SDL_SetWindowFullscreen(sdlWin, (SDL_GetWindowFlags(sdlWin) & fullScreenFlag) ? SDL_FALSE : fullScreenFlag);
++						{
++							/* Borderless "fake fullscreen": a screen-covering window made 1px taller
++							   than the display so Windows does NOT promote it to the fullscreen-flip
++							   present path (that path stalls the composited OpenGL present on some GPUs).
++							   Keeps the smooth normal-composited path, like a snapped window. */
++							static int fakeFs = 0;
++							static int sx = 0, sy = 0, sw = 0, sh = 0;
++							if (!fakeFs)
++							{
++								SDL_DisplayMode dm;
++								int di = SDL_GetWindowDisplayIndex(sdlWin);
++								if (di < 0) di = 0;
++								SDL_GetWindowPosition(sdlWin, &sx, &sy);
++								SDL_GetWindowSize(sdlWin, &sw, &sh);
++								if (SDL_GetDesktopDisplayMode(di, &dm) == 0)
++								{
++									SDL_Rect db;
++									SDL_GetDisplayBounds(di, &db);
++									SDL_SetWindowBordered(sdlWin, SDL_FALSE);
++									SDL_SetWindowSize(sdlWin, dm.w, dm.h + 1);
++									SDL_SetWindowPosition(sdlWin, db.x, db.y);
++									fakeFs = 1;
++								}
++							}
++							else
++							{
++								SDL_SetWindowBordered(sdlWin, SDL_TRUE);
++								SDL_SetWindowSize(sdlWin, sw ? sw : 1280, sh ? sh : 960);
++								SDL_SetWindowPosition(sdlWin, sx, sy);
++								fakeFs = 0;
++							}
++						}
+ 						br = false;
+ 						break;
+ 					}
+diff --git a/src/Wrapper.c b/src/Wrapper.c
+index 4925207..8084b18 100644
+--- a/src/Wrapper.c
++++ b/src/Wrapper.c
+@@ -620,8 +620,11 @@ REALIGN STDCALL SDL_Window *WrapperCreateWindow(WindowProc windowProc)
+ 
+ 	checkGameDirs();
+ 
+-	int windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI | (startInFullScreen ? fullScreenFlag : 0);
+-	if (fullScreenFlag == SDL_WINDOW_FULLSCREEN_DESKTOP)
++	int fakeFullscreen = startInFullScreen; /* borderless screen-cover that avoids the fullscreen-flip present stall */
++	int windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
++	if (fakeFullscreen)
++		windowFlags |= SDL_WINDOW_BORDERLESS;
++	else if (fullScreenFlag == SDL_WINDOW_FULLSCREEN_DESKTOP)
+ 		windowFlags |= SDL_WINDOW_RESIZABLE;
+ 	sdlWin = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, initialWinWidth, initialWinHeight, windowFlags);
+ 	if (!sdlWin)
+@@ -636,6 +639,21 @@ REALIGN STDCALL SDL_Window *WrapperCreateWindow(WindowProc windowProc)
+ 		exit(-1);
+ 	}
+ 
++	if (fakeFullscreen)
++	{
++		SDL_DisplayMode dm;
++		int di = SDL_GetWindowDisplayIndex(sdlWin);
++		if (di < 0) di = 0;
++		if (SDL_GetDesktopDisplayMode(di, &dm) == 0)
++		{
++			SDL_Rect db;
++			SDL_GetDisplayBounds(di, &db);
++			SDL_SetWindowBordered(sdlWin, SDL_FALSE);
++			SDL_SetWindowPosition(sdlWin, db.x, db.y);
++			SDL_SetWindowSize(sdlWin, dm.w, dm.h + 1); /* 1px taller: not an exact monitor-rect match -> no fullscreen-flip promotion */
++		}
++	}
++
+ 	SDL_GetWindowSize(sdlWin, &winWidth, &winHeight);
+ 
+ #ifndef __ANDROID__

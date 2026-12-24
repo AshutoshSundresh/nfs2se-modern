@@ -1,137 +1,130 @@
 #!/usr/bin/env python3
-"""Install the Vector M12 car assets for carType 15 (the new 16th car).
+"""Install the Vector M12's model, textures, physics and engine sound. mods/roster adds the car to the exe.
 
-The roster patch (mods/roster) adds carType 15 with code "M12". This installs the M12's DATA so
-that code resolves to a real car:
-  * CARDATA.VIV  += "m12.geo"  (model geometry, from the dumped M12.geo)
-                 += "m12.dat"  (524-byte base physics; CLONED from mcf1.dat -- the dump's M12.qda
-                                is 356-byte AI/handling data, not the base .dat, so we clone McLaren
-                                base physics; the car looks like an M12 and drives like a McLaren)
-  * CarModel/pc  += M12.QFS, M12A.QFS   (textures, from the dumped M12.qfs)
-Geometry only ever lives inside CARDATA.VIV (there are no loose .geo), so the VIV is rebuilt with
-the two new BIGF entries. Reversible via CARDATA.VIV.m12bak and deleting the QFS files.
+    python mods/m12-car/install_m12.py
 
-Engine sound: DONE -- carType 15 loads its own sM12.bnk/oM12.bnk (a pitched-down, growly Diablo
-V12 derived from the Italdesign Cala's Lamborghini engine). Banks: mods/m12-car/pitch_m12_audio.py;
-exe redirect (FUN_00446951 carType-15 engine code -> "sM12"/"oM12"): mods/roster/patch_roster.py
-step 8f. (The per-car engine code comes from FUN_00446951's s/o pools indexed by carType, NOT the
-.DES -- the .DES is physics/handling only.)
-
-    python install_m12.py apply | revert | status
+The model and textures come from carpacks/m12. Physics start as a copy of the McLaren F1's and the sound as a copy
+of the Italdesign Cala's, which also has a Lamborghini engine.
 """
-from __future__ import annotations
-import struct, shutil, sys
+import shutil
+import struct
+import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-GAME = ROOT / "Need For Speed II SE"
-VIV  = GAME / "GAMEDATA/Sim/CarData/CARDATA.VIV"
-PCDIR = GAME / "GAMEDATA/CarModel/pc"
-SIMDIR = GAME / "GAMEDATA/Sim/CarData"
-SRC_GEO = ROOT / "M12.geo"
-SRC_QFS = ROOT / "M12.qfs"
-NEW = [b"m12.geo", b"m12.dat"]
+import numpy as np
+from scipy import ndimage, signal
 
-# The race-time per-car loader (exe FUN_00451002) builds "p<code>.dat" -> "pM12.dat" and opens it
-# UNGUARDED via Udff_Opena; a missing file makes the open get (null,null) and the game aborts with
-# "Udff_Opena - bad usage". These loose AI/driver files live next to the stock McLaren set. We clone
-# the McLaren's P-files to PM12.* so the lookup resolves (and, since our base physics m12.dat is a
-# McLaren clone, the driver/handling data matches). (Engine SOUND is separate -- see header note +
-# mods/m12-car/pitch_m12_audio.py; the .DES is physics/handling only, it does NOT name the sound bank.)
-PFILES = [
-    (PCDIR,  "PMCF1.DAT", "PM12.DAT"),
-    (PCDIR,  "PMCF1.DES", "PM12.DES"),
-    (SIMDIR, "PMCF1.DAT", "PM12.DAT"),
-    (SIMDIR, "PMCF1.DES", "PM12.DES"),
-    (SIMDIR, "PMCF1.QDA", "PM12.QDA"),
-]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib import shpi, viv  # noqa: E402
+from lib.paths import CARDATA, CARMODEL, CARPACKS, GAME  # noqa: E402
 
-def _be(x): return struct.pack(">I", x)
-def _parse(d):
-    if d[:4] != b"BIGF": raise SystemExit("CARDATA.VIV not BIGF")
-    n = struct.unpack_from(">I", d, 8)[0]; off = 16; out = []
-    for _ in range(n):
-        o, s = struct.unpack_from(">II", d, off); off += 8
-        e = d.index(b"\x00", off); nm = d[off:e]; off = e + 1
-        out.append((nm, d[o:o+s]))
-    return out
-def _build(entries):
-    datastart = 16 + sum(8 + len(nm) + 1 for nm, _ in entries)
-    cur = datastart; tbl = bytearray()
-    for nm, data in entries:
-        tbl += _be(cur) + _be(len(data)) + nm + b"\x00"; cur += len(data)
-    out = bytearray(b"BIGF") + _be(cur) + _be(len(entries)) + _be(datastart) + tbl
-    for _nm, data in entries: out += data
-    return bytes(out)
+PACK = CARPACKS / "m12"
 
-def _clone(ents, name):
-    return next((data for nm, data in ents if nm.lower() == name), None)
+# Performance file (PM12.DAT), 89 numbers. The roster mod turns top speed and power into the car's actual limits.
+MASS = 1800                 # kg
+REDLINE = 6000              # rpm
+TOP_SPEED = 85              # m/s, about 190 mph
+TORQUE = ((0, 420), (8, 500), (16, 555), (24, 578), (28, 580), (32, 570), (36, 538), (40, 500))    # idle-redline, Nm
+HANDLING = (*range(11, 19), *range(62, 89))     # grip, steering and brakes, copied from the Lotus Esprit
 
-def apply():
-    for p in (VIV, SRC_GEO, SRC_QFS):
-        if not p.exists(): raise SystemExit("missing: %s" % p)
-    ents = _parse(VIV.read_bytes())
-    have = {nm.lower() for nm, _ in ents}
-    # The game loads a car's geometry/base-physics/AI-driver files from INSIDE CARDATA.VIV via its
-    # archive handle (NOT loose from disk). The race-time loader opens "p<code>.dat" -> "pM12.dat"
-    # UNGUARDED, so that entry MUST exist in the VIV or the game aborts "Udff_Opena - bad usage".
-    #   m12.geo  = model geometry (from the dumped M12.geo)
-    #   m12.dat  = 524B base physics, cloned from mcf1.dat (McLaren) -- dump has none of this size
-    #   pm12.dat = 356B AI/driver file, cloned from pmcf1.dat (McLaren) -- the real crash fix
-    want = [
-        (b"m12.geo",  lambda: SRC_GEO.read_bytes(),          "dumped M12.geo"),
-        (b"m12.dat",  lambda: _clone(ents, b"mcf1.dat"),     "clone mcf1.dat (base physics)"),
-        (b"pm12.dat", lambda: _clone(ents, b"pmcf1.dat"),    "clone pmcf1.dat (AI/driver)"),
-    ]
-    added = []
-    for nm, getter, desc in want:
-        if nm in have: continue
-        data = getter()
-        if not data: raise SystemExit("cannot build %s (%s)" % (nm.decode(), desc))
-        ents.append((nm, data)); added.append((nm.decode(), len(data), desc))
-    if added:
-        bak = VIV.with_suffix(".VIV.m12bak")
-        if not bak.exists(): shutil.copyfile(VIV, bak)
-        VIV.write_bytes(_build(ents))
-        for nm, ln, desc in added:
-            print("CARDATA.VIV += %s (%d bytes, %s)" % (nm, ln, desc))
-    else:
-        print("CARDATA.VIV: m12.geo/m12.dat/pm12.dat all present")
-    for t in ("M12.QFS", "M12A.QFS"):
-        dst = PCDIR / t
-        shutil.copyfile(SRC_QFS, dst)
-        print("CarModel/pc/%s written (%d bytes)" % (t, dst.stat().st_size))
-    for d, src, dst in PFILES:
-        s, t = d / src, d / dst
-        if not s.exists(): raise SystemExit("missing donor P-file: %s" % s)
-        shutil.copyfile(s, t)
-        print("%s/%s <- %s (%d bytes)" % (d.name, dst, src, t.stat().st_size))
-    status()
+# Base physics (m12.dat), relative to the McLaren
+GEAR_SPEEDS = 0.805
+POWER = 0.82
 
-def revert():
-    bak = VIV.with_suffix(".VIV.m12bak")
-    if bak.exists(): shutil.copyfile(bak, VIV); print("CARDATA.VIV restored")
-    for t in ("M12.QFS", "M12A.QFS"):
-        p = PCDIR / t
-        if p.exists(): p.unlink(); print("removed %s" % t)
-    for d, _src, dst in PFILES:
-        p = d / dst
-        if p.exists(): p.unlink(); print("removed %s/%s" % (d.name, dst))
+PLATE = ("e020", "e018", "b003", "v000")        # texture pieces that show the blank licence plate
 
-def status():
-    ents = _parse(VIV.read_bytes())
-    have = {nm.lower() for nm, _ in ents}
-    print("  CARDATA.VIV: m12.geo=%s m12.dat=%s pm12.dat=%s (entries=%d)"
-          % (b"m12.geo" in have, b"m12.dat" in have, b"pm12.dat" in have, len(ents)))
-    print("  CarModel/pc/M12.QFS=%s  M12A.QFS=%s"
-          % ((PCDIR/"M12.QFS").exists(), (PCDIR/"M12A.QFS").exists()))
-    pf = all((d/dst).exists() for d, _s, dst in PFILES)
-    print("  PM12 AI/driver files (p<code>.dat etc.): %s" % ("all present" if pf else "MISSING"))
+
+def base_physics(mclaren):
+    v = np.frombuffer(mclaren, "<u4").astype(float)
+    v[1] = REDLINE * 65536
+    v[2:8] *= GEAR_SPEEDS
+    curves = v[9:119]
+    curves[curves > 50 * 65536] *= POWER        # smaller values are coefficients
+    return np.round(v).astype("<u4").tobytes()
+
+
+def performance(mclaren, esprit):
+    v = np.frombuffer(mclaren, "<u4").copy()
+    v[0] = MASS * 65536
+    v[19:60] = np.round(np.interp(range(41), *zip(*TORQUE)) * 65536)
+    v[60] = REDLINE
+    v[61] = TOP_SPEED * 65536
+    v[list(HANDLING)] = np.frombuffer(esprit, "<u4", 89)[list(HANDLING)]
+    return v.tobytes()
+
+
+def remove_plate(qfs):
+    """Paint over the plate by stretching the bodywork on either side across it."""
+    d = bytearray(qfs)
+    at = {name.decode("latin1"): off for name, off in shpi.entries(d)}
+    colours = shpi.palette(d, at["0000"])[:, :3].astype(int)
+    hi, lo = colours.max(1), colours.min(1)
+    white, grey = lo > 165, (hi - lo < 40) & (hi > 45)
+    for name in PLATE:
+        w, h = struct.unpack_from("<2H", d, at[name] + 4)
+        start = at[name] + 16
+        px = np.frombuffer(d, np.uint8, w * h, start).reshape(h, w).copy()
+        plate = ndimage.binary_propagation(white[px], mask=white[px] | grey[px])
+        for row, hide in zip(px, plate):
+            body = np.flatnonzero(~hide)
+            if len(body):
+                x = np.flatnonzero(hide)
+                right = np.searchsorted(body, x)
+                left = body[np.maximum(right - 1, 0)]
+                right = body[np.minimum(right, len(body) - 1)]
+                row[x] = row[np.where(abs(x - left) <= abs(right - x), left, right)]
+        d[start:start + w * h] = px.tobytes()
+    return bytes(d)
+
+
+def engine_sound(bank, pitch=0.72, drive=3.2, mix=0.72, bias=0.20, low=0.35):
+    """Lower a sound bank's pitch without changing its length, then add distortion and bass."""
+    head = 0xC0
+    pcm = np.frombuffer(bank, "<i2", (len(bank) - head) // 2, head).astype(float)
+    n = len(pcm)
+    slow = np.interp(np.arange(0, n - 1, pitch), np.arange(n), pcm)
+    ratio, size, step = n / len(slow), 1024, 256
+    window, out, weight = np.hanning(size), np.zeros(n + 2 * size), np.zeros(n + 2 * size)
+    end = int(round(len(slow) * ratio))
+    source = to = 0
+    while source + size <= len(slow) and to + size <= end + size:
+        out[to:to + size] += slow[source:source + size] * window
+        weight[to:to + size] += window
+        source += int(round(step / ratio))
+        to += step
+    weight[weight < 1e-6] = 1
+    x = (out / weight)[:n] / 32768
+    dirty = np.tanh(drive * (x + bias)) / np.tanh(drive)
+    x = (1 - mix) * x + mix * (dirty - dirty.mean())
+    x += low * signal.lfilter([1 - 0.82], [1, -0.82], x)
+    x = x / (np.abs(x).max() or 1) * 0.97 * 32768
+    data = np.clip(np.round(x), -32768, 32767).astype("<i2").tobytes()
+    return bank[:head] + data + bank[head + len(data):]
+
 
 def main():
-    act = sys.argv[1] if len(sys.argv) > 1 else "status"
-    {"apply": apply, "revert": revert, "status": status}[act]()
-    return 0
+    archive = CARDATA / "CARDATA.VIV"
+    members = viv.read(archive)
+    stock = {name.lower(): data for name, data in members}
+    viv.write(archive, viv.replace(members, {
+        "m12.geo": (PACK / "M12.geo").read_bytes(),
+        "m12.dat": base_physics(stock["mcf1.dat"]),
+        "pm12.dat": stock["pmcf1.dat"]}))
+    tuned = performance((CARDATA / "PMCF1.DAT").read_bytes(), (CARDATA / "PESPR.DAT").read_bytes())
+    for folder in (CARDATA, CARMODEL):
+        (folder / "PM12.DAT").write_bytes(tuned)
+        shutil.copyfile(folder / "PMCF1.DES", folder / "PM12.DES")
+    shutil.copyfile(CARDATA / "PMCF1.QDA", CARDATA / "PM12.QDA")
+
+    texture = remove_plate((PACK / "M12.qfs").read_bytes())
+    for name in ("M12.QFS", "M12A.QFS"):
+        (CARMODEL / name).write_bytes(texture)
+
+    sounds = GAME / "GAMEDATA/AUDIO/SFX/PC"
+    for source, name in (("SIDCALA.BNK", "sM12.bnk"), ("OIDCALA.BNK", "oM12.bnk")):
+        (sounds / name).write_bytes(engine_sound((sounds / source).read_bytes()))
+    print("Vector M12: files installed")
+
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

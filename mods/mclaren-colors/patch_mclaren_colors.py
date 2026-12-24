@@ -1,291 +1,69 @@
 #!/usr/bin/env python3
-"""Give the McLaren F1 (carType 0) 35 factory paint colours in nfs2se-modern.exe.
+"""More car colours: 35 for the McLaren F1, 20 for the Ferrari F355, and room for the Vector M12's 6.
 
-COLOUR SYSTEM (modern NFSIISE build, reverse-engineered):
-  * Static HSV palette, 89 entries x 16 bytes (H,S,V,x as 4x int32, H/S/V on 0..255),
-    read by ONE bounds-check-free accessor FUN_0045980A at VA 0x45980A, which hard-codes
-    the palette base 0x4AF473 (+4/+8/+C) in four MOV disp32s.
-  * Static per-car {baseSlot,count} byte-pair table at VA 0x4ADD2F (carType-indexed).
-    McLaren(0) = {60,6} -> slots 60..65 (confirmed live).  Count byte is the real limiter.
-  * The garage swatch AND the 3D model recolour both go through the one accessor.
+    python mods/mclaren-colors/patch_mclaren_colors.py apply|revert|status [--exe FILE]
 
-WHY A RELOCATION (and why NOT a .data "cave"):  McLaren's 6 slots are boxed in; slots 0..88
-are all used by some car; slots >=89 alias other data.  A first attempt relocated the palette
-into a 3101-byte zero run in .data -- but that region is a RUNTIME-LIVE buffer (reached via a
-computed pointer, so it has no static xref), and the game zeroed the upper half at runtime ->
-GT90/Isdera/Cala/McLaren went black.  Fix: the relocated 150-entry palette now lives in a
-`const int mclaren_ext_palette[150*4]` compiled from mods/mclaren-colors/mclaren_palette.c,
-which the linker places in READ-ONLY .rdata -- the running game physically cannot write it.
-
-THIS PATCH (post-build, in-place, reversible via .mcbak):
-  1) find mclaren_ext_palette in the exe by its unique 35-entry McLaren byte signature
-     (the stock palette has no such block), deriving the array base = sig - 89*16;
-  2) repoint the accessor's 4 base disp32s 0x4AF473.. -> &mclaren_ext_palette[0.. ] ;
-  3) set McLaren's table entry (0x4ADD2F) base 60->89, count 6->35.
-The McLaren moves to slots 89..123 and the F355 to 124..143; other cars keep slots 0..88.
-Requires the build to have compiled mclaren_palette.c (build.sh does).
-
-    python patch_mclaren_colors.py apply | revert | status [--exe <path>]
+The stock palette has 89 colours and no room to grow. NFSIISE-source/src/mod_data.c holds a copy with 150,
+plus a larger table for the minimap dots; this points the game at both. The colours themselves are in that file.
 """
-from __future__ import annotations
-import argparse, struct, sys, shutil, colorsys
+import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2] / "Need For Speed II SE"
-DEFAULT_EXE = ROOT / "nfs2se-modern.exe"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.pe import jmp, run, symbol, u32  # noqa: E402
 
-IMGBASE      = 0x400000
-PAL_VA       = 0x4af473
-PAL_ENTRIES  = 89
-ENTRY        = 16
-ACCESSOR_VA  = 0x45980a
-ACCESSOR_LEN = 44
-TABLE_VA     = 0x4add2f
-MCLAREN      = 0
-NEW_BASE     = PAL_ENTRIES   # 89
-OLD_BASES    = [PAL_VA + k for k in (0, 4, 8, 12)]
+PALETTE = 0x4AF473
+PALETTE_READER, READER_SIZE = 0x45980A, 44
+CAR_COLOURS = 0x4ADD2F          # first palette entry and count, two bytes per car
+COLOURS = 150
 
-# --- minimap/blip colour table (stock DAT_0116194c): 89 packed-RGBA entries, keyed by a car's
-#     colour slot, built each race by FUN_0047B47B. McLaren slots 89..123 overrun it, so it is
-#     relocated to the writable `mclaren_color_table` global and its builder loop bumped 89->150.
-#     NOTE: the table lives in .bss, which the added .rdata palette shifts between builds, so its
-#     current address is READ from the code (CT_READ0) rather than hard-coded. The code sites are
-#     in .text (before any inserted data) and so are stable.
-CT_READS     = [0x47905d, 0x4791c8]   # imm32 == color_table      (MOV reg,[slot*4+ct])
-CT_WRITE     = 0x47b5eb                # imm32 == color_table-4    (MOV [EDI+ct-4],EAX, EDI pre+4)
-CT_LOOP_CMP  = 0x47b5f1                # 'CMP ESI,0x59 ; JL loop_top' (9 bytes: 83 fe 59 0f 8c rel32)
-CT_NEW_COUNT = 150                     # builder-loop bound (89 stock + 35 McLaren + 20 F355 + 6 M12)
-# The builder loop bound is a SIGNED imm8 (CMP ESI,imm8).  124 (0x7C) fit, but 150 (0x96) would
-# sign-extend to -106 and kill the loop, and we can't widen the instruction in place (it would
-# shift .data/.rdata and break every fixed VA below).  So the 9-byte CMP+JL is replaced by a jump
-# to a .text code cave that re-does the compare with a 32-bit immediate (see patch_loop_bound).
+MCLAREN, F355, GT90, MACH3, ISDERA, FZR = 0, 2, 3, 5, 11, 14
 
-X = 0x50
-MCLAREN_PAINTS = [
-    ("AMG Green Velvet","294438"),("Aubergine","493746"),("Base Silver","B9BCC0"),
-    ("Black Metallic","20211F"),("Blood Red Solid","981B2E"),("Brazilian Brown Metallic","5D4840"),
-    ("Brilliant Blue Metallic","0758B3"),("British Racing Green","123A35"),("Calypso Red Pearl","AA3B53"),
-    ("Carbon","303235"),("Cobalt Blue","283E7C"),("Creighton Brown","64565F"),
-    ("Dandelion Yellow","E6BF35"),("Dark Blue Mica","162642"),("Dark Burgundy","4F1426"),
-    ("Dark Metallic Green","2F452F"),("Dark Purple Pearl","302747"),("Dark Silver","777B80"),
-    ("Dorchester Grey","54595B"),("Genesis Blue Metallic","295C94"),("Genesis Dark Blue","1A2D4A"),
-    ("Grand Prix Red","CA1833"),("Historic Orange","F67E10"),("Jet Black","101113"),
-    ("Jet Black 10pct Flake","18191A"),("Magnesium Silver","B9BCC1"),("Mercedes Brilliant Silver","C8CDD1"),
-    ("Mid Blue Pearl","60728A"),("Midnight Blue Pearl","172640"),("Pale Blue Metallic","97AFC0"),
-    ("Special Silver","C9CDCF"),("Special White","F2F1EF"),("Titanium Yellow","F3D849"),
-    ("Marlboro White","F2F2EF"),("Yquem","D56835"),
-]
-NEW_COUNT = len(MCLAREN_PAINTS)   # 35
-# Ferrari F355 (carType 2): 20 factory paints baked into mclaren_ext_palette[124..143].
-F355_BASE  = NEW_BASE + NEW_COUNT  # 89 + 35 = 124
-F355_COUNT = 20
-# Mustang Mach III (carType 5): trimmed from 4 stock colours to just 2 (Hot Poppy, Jungle Green
-# Pearl), which overwrite its first two in-place palette slots 56..57 (set in mclaren_palette.c).
-MACH_BASE  = 56
-MACH_COUNT = 2
+DOT_READS = (0x47905D, 0x4791C8)
+DOT_WRITE = 0x47B5EB            # address of the table - 4
+DOT_LOOP = 0x47B5EF             # cmp esi, 89 ; jl top
 
-def hex_to_hsv255(hx):
-    r = int(hx[0:2], 16)/255.0; g = int(hx[2:4], 16)/255.0; b = int(hx[4:6], 16)/255.0
-    h, s, v = colorsys.rgb_to_hsv(r, g, b)
-    return (int(round(h*255)) & 0xff, int(round(s*255)), int(round(v*255)))
 
-def mclaren_block():
-    out = bytearray()
-    for _n, hx in MCLAREN_PAINTS:
-        h, s, v = hex_to_hsv255(hx)
-        out += struct.pack("<4i", h, s, v, X)
-    return bytes(out)
+def patch(pe, exe):
+    palette = symbol(exe, "mclaren_ext_palette")
+    code = pe.read(PALETTE_READER, READER_SIZE)
+    for field in (0, 4, 8, 12):
+        if code.count(u32(PALETTE + field)) != 1:
+            raise SystemExit("mclaren-colors: unexpected palette reader")
+        code = code.replace(u32(PALETTE + field), u32(palette + field))
+    pe.write(PALETTE_READER, code)
 
-# ---- PE VA<->file offset ----
-def _secs(d):
-    pe = struct.unpack_from("<I", d, 0x3c)[0]
-    nsec = struct.unpack_from("<H", d, pe+6)[0]; opt = struct.unpack_from("<H", d, pe+20)[0]
-    so = pe+24+opt; out = []
-    for i in range(nsec):
-        e = so+i*40; vs, va, rs, ptr = struct.unpack_from("<IIII", d, e+8)
-        out.append((IMGBASE+va, vs, ptr, rs))
-    return out
-def v2f(d, va):
-    for sva, vs, ptr, rs in _secs(d):
-        if sva <= va < sva+max(vs, rs): return ptr+(va-sva)
-    raise SystemExit("VA 0x%x not mapped" % va)
-def f2v(d, fo):
-    for sva, vs, ptr, rs in _secs(d):
-        if ptr <= fo < ptr+rs: return sva+(fo-ptr)
-    raise SystemExit("file off 0x%x not in a raw section" % fo)
+    pe.write(CAR_COLOURS + MCLAREN * 2, bytes([89, 35]))
+    pe.write(CAR_COLOURS + F355 * 2, bytes([124, 20]))
+    pe.write(CAR_COLOURS + GT90 * 2 + 1, bytes([0]))        # one fixed colour
+    pe.write(CAR_COLOURS + MACH3 * 2, bytes([56, 2]))
+    pe.write(CAR_COLOURS + FZR * 2, pe.read(CAR_COLOURS + ISDERA * 2, 2))
 
-def find_array_base(d):
-    """Return (array_base_va, array_base_fo) by locating the unique McLaren block."""
-    sig = mclaren_block()
-    i = d.find(sig)
-    if i < 0:
-        raise SystemExit("mclaren_ext_palette not found -- did the build compile "
-                         "mclaren_palette.c?  (McLaren 35-colour signature absent)")
-    if d.find(sig, i+1) >= 0:
-        raise SystemExit("McLaren signature found more than once -- ambiguous")
-    base_fo = i - PAL_ENTRIES*ENTRY
-    return f2v(d, base_fo), base_fo
+    old, new = pe.u32(DOT_READS[0]), symbol(exe, "mclaren_color_table")
+    for site in DOT_READS:
+        pe.write(site, u32(new), u32(old))
+    pe.write(DOT_WRITE, u32(new - 4), u32(old - 4))
+    # 150 does not fit the loop's one-byte operand, so the compare moves to unused space in the code
+    stock = pe.read(DOT_LOOP, 9)
+    if stock[:5] != bytes.fromhex("83fe590f8c"):
+        raise SystemExit("mclaren-colors: unexpected minimap loop")
+    top = DOT_LOOP + 9 + int.from_bytes(stock[5:], "little", signed=True)
+    cave = free_code(pe, 18)
+    code = b"\x81\xFE" + u32(COLOURS)                       # cmp esi, 150
+    code += b"\x0F\x8C" + (top - (cave + 12)).to_bytes(4, "little", signed=True)    # jl top
+    code += jmp(cave + len(code), DOT_LOOP + 9)
+    pe.fill(cave, code)
+    pe.write(DOT_LOOP, jmp(DOT_LOOP, cave, 9))
 
-def map_symbol_va(path, name):
-    """Read a symbol's VA from the ld .map next to the exe (handles leading underscore)."""
-    mp = path.with_suffix(".map")
-    if not mp.exists():
-        raise SystemExit("map file not found: %s (needed for %s)" % (mp.name, name))
-    import re
-    want = (name, "_" + name)
-    va = None
-    for ln in mp.read_text(errors="replace").splitlines():
-        m = re.search(r"0x([0-9a-fA-F]{8,16})\s+(\S+)", ln)
-        if m and m.group(2) in want:
-            va = int(m.group(1), 16); break
-    if va is None:
-        raise SystemExit("symbol %s not in map (did mclaren_palette.c link?)" % name)
-    return va & 0xffffffff
 
-def _patch_u32_at(d, va, expect, newv):
-    fo = v2f(d, va)
-    if struct.unpack_from("<I", d, fo)[0] != expect:
-        raise SystemExit("at 0x%x expected 0x%x, got 0x%x (layout shifted / already patched)"
-                         % (va, expect, struct.unpack_from("<I", d, fo)[0]))
-    struct.pack_into("<I", d, fo, newv & 0xffffffff)
+def free_code(pe, size):
+    for s in pe.sections():
+        if s["flags"] & 0x20000000:
+            i = pe.d.find(bytes(size), s["rptr"], s["rptr"] + s["rsz"])
+            if i >= 0:
+                return pe.va(i)
+    raise SystemExit("mclaren-colors: no unused space in the code")
 
-def find_text_cave(d, need):
-    """Return the VA of a run of >= `need` zero bytes inside an executable section (.text)."""
-    pe = struct.unpack_from("<I", d, 0x3c)[0]
-    nsec = struct.unpack_from("<H", d, pe+6)[0]; opt = struct.unpack_from("<H", d, pe+20)[0]
-    so = pe+24+opt
-    for i in range(nsec):
-        e = so+i*40
-        vs, va, rs, ptr = struct.unpack_from("<IIII", d, e+8)
-        chars = struct.unpack_from("<I", d, e+36)[0]
-        if not (chars & 0x20000000):            # IMAGE_SCN_MEM_EXECUTE
-            continue
-        blob = d[ptr:ptr+rs]; run = 0; start = 0
-        for j, b in enumerate(blob):
-            if b == 0:
-                if run == 0: start = j
-                run += 1
-                if run >= need:
-                    return IMGBASE + va + start   # VA of cave start
-            else:
-                run = 0
-    raise SystemExit("no %d-byte code cave found in an executable section" % need)
-
-def patch_loop_bound(d):
-    """Replace 'CMP ESI,0x59 ; JL loop_top' (9 bytes) with a jump to a code-cave trampoline that
-    does 'CMP ESI,150 (imm32) ; JL loop_top ; JMP loop_exit', so the minimap colour_table builder
-    fills all 150 slots.  Keeps every other address fixed (no section shift)."""
-    op_va = CT_LOOP_CMP - 2                            # CT_LOOP_CMP points at the imm8; opcode is -2
-    f = v2f(d, op_va)
-    if d[f:f+5] != b"\x83\xfe\x59\x0f\x8c":            # CMP ESI,0x59 ; JL rel32
-        raise SystemExit("loop site at 0x%x != 'cmp esi,0x59 / jl' (got %s) -- already patched or "
-                         "layout changed" % (op_va, d[f:f+5].hex()))
-    jl_rel   = struct.unpack_from("<i", d, f+5)[0]
-    jl_end   = op_va + 9                               # byte after the JL  (= loop exit / fallthru)
-    loop_top = (jl_end + jl_rel) & 0xffffffff          # JL target
-    loop_exit = jl_end
-    cave_va = find_text_cave(d, 18)
-    cf = v2f(d, cave_va)
-    t = bytearray(b"\x81\xfe" + struct.pack("<I", CT_NEW_COUNT))        # CMP ESI, 150
-    jl_at = cave_va + len(t)
-    t += b"\x0f\x8c" + struct.pack("<i", loop_top - (jl_at + 6))         # JL loop_top
-    jmp_at = cave_va + len(t)
-    t += b"\xe9" + struct.pack("<i", loop_exit - (jmp_at + 5))   # JMP loop_exit
-    d[cf:cf+len(t)] = t
-    site = bytearray(b"\xe9" + struct.pack("<i", cave_va - (op_va + 5)))
-    site += b"\x90" * (9 - len(site))                  # pad to the original 9 bytes with NOPs
-    d[f:f+9] = site
-    return cave_va, loop_top
-
-def apply(path: Path):
-    d = bytearray(path.read_bytes())
-    bak = path.with_suffix(path.suffix + ".mcbak")
-    if not bak.exists():
-        shutil.copyfile(path, bak)
-    arr_va, arr_fo = find_array_base(d)
-    # sanity: array entry 0 must equal stock palette entry 0 (0,0,210,80)
-    stock0 = d[v2f(d, PAL_VA):v2f(d, PAL_VA)+ENTRY]
-    if d[arr_fo:arr_fo+ENTRY] != stock0:
-        raise SystemExit("array entry0 != stock palette entry0 -- wrong array located")
-    # 1) repoint accessor's 4 base disp32s (within its 44-byte window only)
-    acc = v2f(d, ACCESSOR_VA); win = d[acc:acc+ACCESSOR_LEN]
-    for k, oldv in enumerate(OLD_BASES):
-        j = win.find(struct.pack("<I", oldv))
-        if j < 0:
-            raise SystemExit("accessor base 0x%x not found (already patched?)" % oldv)
-        win[j:j+4] = struct.pack("<I", arr_va + 4*k)
-    d[acc:acc+ACCESSOR_LEN] = win
-    # 2) McLaren table base 60->89, count 6->35
-    tbl = v2f(d, TABLE_VA)
-    d[tbl + MCLAREN*2] = NEW_BASE
-    d[tbl + MCLAREN*2 + 1] = NEW_COUNT
-    # Ford GT90 (carType 3): FORCED single colour -> count 6->0 (same as the stock forced cars
-    # Indigo/Bomber/Tombstone, so the garage shows no paint selector). Base stays slot 66, which
-    # the car-load init copies into the live colour slot, so the model renders #F1F1EF (set in
-    # mclaren_palette.c). Slot 66 is GT90-only; slots 67..71 become unused.
-    GT90 = 3
-    d[tbl + GT90*2 + 1] = 0
-    # Ferrari F355 F1 (carType 2): 20 factory paints -> relocated slots 124..143 (same lockstep
-    # expansion as the McLaren: the 20 entries are baked into mclaren_ext_palette[124..143] and
-    # the minimap table/loop below cover them). base 82->124, count 5->20.
-    F355 = 2
-    d[tbl + F355*2]     = F355_BASE   # 124
-    d[tbl + F355*2 + 1] = F355_COUNT  # 20
-    # Mustang Mach III (carType 5): keep base slot 56, trim count 4 -> 2 (slots 56..57 reskinned).
-    MACH = 5
-    d[tbl + MACH*2]     = MACH_BASE   # 56
-    d[tbl + MACH*2 + 1] = MACH_COUNT  # 2
-    # FZR 2000 (carType 14 / FUTR): its PLAYER garage picker (stock {87,2}) is repointed at the
-    # Isdera Commendatore's palette range (slots 72..76) so the FZR offers ALL of the Isdera's
-    # colours. We copy the Isdera's live base/count from the table so the two stay in lockstep.
-    FZR = 14; ISDE = 11
-    d[tbl + FZR*2]     = d[tbl + ISDE*2]       # base  -> 72
-    d[tbl + FZR*2 + 1] = d[tbl + ISDE*2 + 1]   # count -> 5
-    # 3) relocate the 89-entry minimap colour table to the 150-slot writable global and
-    #    bump its builder loop so slots 89..149 are covered (fixes black/absent minimap dots
-    #    and the OOB that crashed the 2nd race when the field is McLarens).
-    ct_va = map_symbol_va(path, "mclaren_color_table")
-    # current stock color_table VA = whatever the first read instruction references in THIS build
-    ct_cur = struct.unpack_from("<I", d, v2f(d, CT_READS[0]))[0]
-    for site in CT_READS:                      # MOV reg,[slot*4 + color_table]
-        _patch_u32_at(d, site, ct_cur, ct_va)
-    _patch_u32_at(d, CT_WRITE, ct_cur - 4, ct_va - 4)   # MOV [EDI + color_table-4], EAX
-    cave_va, _ = patch_loop_bound(d)           # builder loop 89 -> 150 via .text trampoline
-    path.write_bytes(d)
-    print("patched: accessor -> mclaren_ext_palette @ 0x%x ; color_table -> 0x%x (%d, loop-cave "
-          "@0x%x) ; McLaren base=%d count=%d ; F355 base=%d count=%d"
-          % (arr_va, ct_va, CT_NEW_COUNT, cave_va, NEW_BASE, NEW_COUNT, F355_BASE, F355_COUNT))
-    status(path)
-
-def revert(path: Path):
-    bak = path.with_suffix(path.suffix + ".mcbak")
-    if not bak.exists():
-        print("no backup (%s); nothing to revert" % bak.name); return
-    shutil.copyfile(bak, path); print("reverted from %s" % bak.name)
-
-def status(path: Path):
-    d = path.read_bytes()
-    tbl = v2f(d, TABLE_VA)
-    base = d[tbl + MCLAREN*2]; cnt = d[tbl + MCLAREN*2 + 1]
-    acc = v2f(d, ACCESSOR_VA); win = d[acc:acc+ACCESSOR_LEN]
-    repointed = struct.pack("<I", PAL_VA) not in win
-    print("  McLaren table: base=%d count=%d" % (base, cnt))
-    print("  accessor repointed off stock palette: %s" % repointed)
-    try:
-        arr_va, _ = find_array_base(d)
-        print("  mclaren_ext_palette present @ 0x%x" % arr_va)
-    except SystemExit as e:
-        print("  mclaren_ext_palette: NOT FOUND (%s)" % e)
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("action", nargs="?", default="status", choices=("apply", "revert", "status"))
-    ap.add_argument("--exe", type=Path, default=DEFAULT_EXE)
-    a = ap.parse_args()
-    if not a.exe.exists():
-        print("ERROR: exe not found: %s" % a.exe, file=sys.stderr); return 1
-    {"apply": apply, "revert": revert, "status": status}[a.action](a.exe)
-    return 0
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run("mclaren-colors", patch, lambda pe: u32(PALETTE) not in pe.read(PALETTE_READER, READER_SIZE))

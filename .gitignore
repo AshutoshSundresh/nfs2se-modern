@@ -1,20 +1,16 @@
-# Game install: copyrighted assets + build output (not ours)
+# Not ours: the game, the build tools and the upstream source (see README.md)
 /Need For Speed II SE/
-
-# Toolchain: ~1.3 GB of compilers/SDL; keep only the build script
 /_toolchain/*
 !/_toolchain/build.sh
-
-# Upstream NFSIISE port: vendored separately; track only our additions
 /NFSIISE-source/*
 !/NFSIISE-source/src/
 /NFSIISE-source/src/*
-!/NFSIISE-source/src/mclaren_palette.c
+!/NFSIISE-source/src/mod_data.c
 !/NFSIISE-source/src/Asm/
 /NFSIISE-source/src/Asm/*
 !/NFSIISE-source/src/Asm/NFS2SE.asm
 
-# Large archives / scratch drops
+# Local downloads and scratch folders
 /Fix/
 /Fix.zip
 /*.rar
@@ -22,24 +18,13 @@
 /nfs2-modern/
 /Readme.txt
 
-# Build artifacts & backups
+# Build output and backups
 *.o
 *.exe
 *.map
-*.mcbak
-*.partbak
-*.fzrbak
-*.bonusbak
 *.bak
-
-# Python
-__pycache__/
-*.pyc
-
-# M12 source material. Tracked: the finished showcase intro M12AV.DCT and the stock-car
-# narration refs under reference/narration/car*/. Ignored: stray/test *.dct encodes
-# (e.g. m12test.dct) and the *.mp4 the intro is encoded from (BBC Top Gear source;
-# regenerate the .dct from it via dct_encode.py).
 *.dct
-!mods/m12-car/M12AV.DCT
+!/mods/m12-car/M12AV.DCT
 *.mp4
+check.png
+__pycache__/

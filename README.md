@@ -1,100 +1,59 @@
-# Need For Speed II SE: Vector M12 and mods, setup
+# Need For Speed II SE mods
 
-Reverse-engineered mods for Need For Speed II SE (1997). The main one is the Vector M12, a 16th car
-added to a from-source "modern" build of the game. For the mod list and the reverse-engineering
-notes, see [`mods.md`](mods.md).
+Adds a car, a track and a set of fixes to Need For Speed II SE (1997):
 
-This repo contains the patch scripts and the M12's assets. It does not contain the game, the
-compiler toolchain, or the upstream source port; those are copyrighted or large, so they are not
-committed (see `.gitignore`). Supply those three, point the build at them, then build and apply the
-mods.
+- **Vector M12**, a 16th car, with its own Showcase page
+- **Raceway**, a ninth track, with AI made for it
+- **Class D**, opponents in the three bonus cars
+- 12-car grids, with traffic
+- more car colours, denser tyre smoke, a sharper renderer
 
-## 1. What you must supply
+[mods.md](mods.md) lists every mod.
 
-| # | Thing | Where it goes | Notes |
-|---|-------|---------------|-------|
-| 1 | NFS II SE install | `Need For Speed II SE/` (repo root) | Its `GAMEDATA` / `FEDATA` data tree. You must own a copy; EA's files are not shipped here. The built exe is written into this folder. |
-| 2 | i686 MinGW toolchain | `_toolchain/mingw32/` | [winlibs](https://winlibs.com/) i686 build. Must provide `gcc`, `ld`, `windres`. |
-| 2 | yasm | on `PATH` (e.g. `_toolchain/mingw32/bin/`) | Assembles the game's `.asm`. |
-| 2 | SDL2 2.32.10 (mingw dev) | `_toolchain/SDL2-2.32.10/i686-w64-mingw32/` | The `i686-w64-mingw32` flavour. `SDL2.dll` must also sit next to the game exe at runtime. |
-| 3 | Upstream NFSIISE source | `NFSIISE-source/src/` | zaps166's [NFSIISE](https://github.com/zaps166/NFSIISE) tree. Our two tracked files (`Asm/NFS2SE.asm`, `mclaren_palette.c`) overlay it; the rest (renderer, SDL glue) comes from upstream. |
-| 4 | Python 3 + `numpy`, `scipy`, `Pillow`, `imageio_ffmpeg` | | `pip install numpy scipy Pillow imageio_ffmpeg`. `imageio_ffmpeg` is only needed if you re-encode the Showcase video; the finished `mods/m12-car/M12AV.DCT` is already in the repo. |
-| 5 | Git Bash (a `bash` shell) | | `build.sh` is a bash script and shells out to `python`. |
+## What you need
 
-After step 3 the source tree should look like:
+The game and the build tools are not in this repo. Put them here:
 
-```
-NFSIISE-source/src/
-    *.c  *.h            from upstream NFSIISE
-    mclaren_palette.c   ours (tracked)
-    Asm/NFS2SE.asm      ours (tracked; the reassembled game code w/ roster + opponent edits)
-```
+| What | Where |
+|---|---|
+| Your own copy of the game | `Need For Speed II SE/` |
+| [winlibs](https://winlibs.com/) i686 MinGW | `_toolchain/mingw32/` |
+| [yasm](https://yasm.tortall.net/) and [nasm](https://nasm.us/) | `_toolchain/mingw32/bin/` |
+| [SDL2](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) 2.32.10, the mingw development package | `_toolchain/SDL2-2.32.10/` |
+| 32-bit `SDL2.dll`, from the same package | `Need For Speed II SE/` |
+| [NFSIISE](https://github.com/zaps166/NFSIISE), the source port the build is based on | `NFSIISE-source/` |
 
-## 2. Point the build at your paths
+You also need Git Bash and Python 3 with `pip install numpy scipy pillow`.
 
-`_toolchain/build.sh` hard-codes absolute paths to the original author's machine. Edit the top of
-the file so these match your layout:
+Get NFSIISE like this, from the root of this repo:
 
 ```sh
-TC="/c/.../_toolchain"                 # the toolchain folder
-SRC="/c/.../NFSIISE-source/src"        # the source folder
-GAMEDIR="/c/.../Need For Speed II SE"  # your game install (build output lands here)
+git clone https://github.com/zaps166/NFSIISE nfsiise-tmp
+git -C nfsiise-tmp checkout 66cbaf4
+git -C nfsiise-tmp apply "$PWD/mods/renderer/nfsiise.patch"
+rm -rf nfsiise-tmp/.git
+cp -r nfsiise-tmp/. NFSIISE-source/ && rm -r nfsiise-tmp
 ```
 
-(`MINGW`, `SDL`, and `OUT` are derived from those three.)
+## Install
 
-## 3. Build the modern exe
+Keep a copy of the game folder first: `install_data.py` changes game files and has no undo. Close the game, then:
 
 ```sh
-bash _toolchain/build.sh
+python mods/install_data.py     # cars, pictures, sounds, track
+bash _toolchain/build.sh        # builds the exe and applies the exe mods
 ```
 
-This compiles the C, assembles `NFS2SE.asm`, links `Need For Speed II SE/nfs2se-modern.exe`, then
-applies the exe-side patchers in order:
+Play with `Need For Speed II SE/nfs2se-modern.exe`. The M12 and Raceway show up once the bonus cars and the bonus
+track are unlocked.
 
-1. `particles`: denser tyre spray
-2. `mclaren-colors`: relocated colour palette + paints
-3. `roster`: the 16th car (Vector M12) and every M12 exe patch/cave
-4. `showcase`: wires the M12 into the car Showcase
-5. `crashfix`: guards a race-load null-deref
+If the game is somewhere else, set `NFS2_DIR` to its folder.
 
-Each patcher is reversible via its own `.bak` and idempotent on a fresh link. The build is
-deterministic: same inputs, same exe.
+## Changing things
 
-## 4. Apply the game-data mods
-
-`build.sh` only patches the exe. The M12's data, art, and audio live in EA data files and are
-installed separately. Run each with `apply` (all reversible via `revert`, inspectable via `status`):
-
-```sh
-python mods/m12-car/install_m12.py          apply   # model + base physics + textures -> CARDATA.VIV, CarModel
-python mods/m12-car/install_mainqfs.py      apply   # car-select preview card -> MAIN.QFS
-python mods/m12-car/install_text.py         apply   # "Vector M12" name -> text.eng
-python mods/m12-car/install_m12_logo.py     apply   # Vector dashboard wordmark -> MAIN.QFS
-python mods/m12-car/install_m12_showcase.py apply   # Showcase backdrop / stats / slideshow art
-python mods/m12-car/install_m12_narration.py apply  # spoken intro re-encoded into the narration VIVs
-```
-
-The other scripts in `mods/m12-car/` (`dct_encode.py`, `make_card.py`, `remove_plate.py`,
-`pitch_m12_audio.py`, `tune_*.py`, `diag_geo_swap.py`) are the authoring tools that produced the
-assets above; a normal install does not run them.
-
-## 5. Play
-
-Launch `nfs2se-modern.exe` from the game folder, with `SDL2.dll` present. The Vector M12 is the 16th
-car, selectable in the menus, with its own model, paints, audio, HUD, Showcase page, and a 5-speed
-gearbox tuned to the real car.
-
-## The two targets
-
-The mods address two builds of the same SE game:
-
-- **modern** `nfs2se-modern.exe`: the subject of this guide. Rebuilt from the NFSIISE Glide/OpenGL +
-  SDL2 source port, then patched post-build. The Vector M12 lives here.
-- **retail** `nfs2sen.exe`: the stock software-renderer exe, patched in place and run through the
-  `DDNFS.dll` DDraw-to-SDL2 shim. Some mods (`hi-res`, `draw-distance`, `debug-cam`, `colors`,
-  retail `bonus-ai-cars`) target this one instead.
-
-Run any individual mod standalone with `python mods/<mod>/<script>.py apply` (`revert` / `status`
-where supported; some take `--exe <path>`). See [`mods.md`](mods.md) for the full list and what each
-one does.
+- **Leave a mod out:** remove it from the list at the end of `_toolchain/build.sh` and build again. `showcase`
+  needs `roster`, and `new-track` needs `fullgrid-traffic`.
+- **Change a picture:** replace the PNG in the mod's `art/` folder and run `install_data.py` again.
+- **Change how the M12 drives:** edit the numbers at the top of `mods/m12-car/install_m12.py`, then run both
+  commands again.
+- **Add your own:** see [docs/new-car.md](docs/new-car.md) and [docs/new-track.md](docs/new-track.md).

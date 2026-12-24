@@ -1,11 +1,11 @@
-"""Build a track's menu and loading art from source images of any size.
+#!/usr/bin/env python3
+"""Build a track's menu and loading pictures from source images of any size.
 
-usage: python build_track_art.py <assets dir> <track folder>
+    python mods/new-track/build_track_art.py mods/new-track/raceway/art
 
-Reads <track folder>/raw/{preview,logo,scene,background}.png, raw/location.png (the location name,
-white on black, already slanted) and track_outline.png.
-Masks and lettering come from the dumped stock art in <assets dir>/2_Outback.
-Writes the game-sized PNGs to <track folder>/ and check.png, a mockup of every screen.
+Reads raw/{preview,logo,scene,background}.png, raw/location.png (the location's name, white on black, slanted)
+and track_outline.png. Writes the pictures next to them, and check.png with a mockup of every screen.
+Masks and lettering are taken from the game's Outback pictures.
 """
 import sys
 from pathlib import Path
@@ -13,6 +13,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 from scipy import ndimage
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib import shpi  # noqa: E402
+from lib.paths import ART, GAME  # noqa: E402
 
 LOADING_AT, CACHING_AT = (271, 382), (233, 437)
 RECORDS_AT, STATS_AT = (328, 16), (302, 16)
@@ -28,18 +32,18 @@ def fade(w, start, end):
     return np.clip((np.arange(w) - start) / (end - start), 0, 1)
 
 
-def lettering(ref, back_name, crop_name, at, back):
+def lettering(stock, name, at, back):
     """Move the stock lettering (crop minus its own background) onto a new background."""
-    crop = np.asarray(Image.open(ref / crop_name).convert("RGB")).astype(float)
+    crop = np.asarray(stock[name].convert("RGB")).astype(float)
     h, w = crop.shape[:2]
     x, y = at
-    old = np.asarray(Image.open(ref / back_name).convert("RGB")).astype(float)[y:y + h, x:x + w]
+    old = np.asarray(stock["back"].convert("RGB")).astype(float)[y:y + h, x:x + w]
     new = np.asarray(back).astype(float)[y:y + h, x:x + w]
     return Image.fromarray(np.clip(new + crop - old, 0, 255).astype(np.uint8))
 
 
-def make_preview(raw, ref):
-    alpha = np.asarray(Image.open(ref / "menu_preview.png").convert("RGBA"))[..., 3]
+def make_preview(raw, stock):
+    alpha = np.asarray(stock)[..., 3]
     h, w = alpha.shape
     photo = np.zeros((h, w, 3))
     photo[:130, :292] = np.asarray(fit(raw, (292, 130)))
@@ -126,11 +130,12 @@ def make_location(back, lettering_mask):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 2:
         print(__doc__)
         return 2
-    assets, out = Path(sys.argv[1]), Path(sys.argv[2])
-    ref = assets / "2_Outback"
+    out = Path(sys.argv[1])
+    info_art, records_art = (shpi.images(ART / f"TRACK/{name}.QFS") for name in ("OZINFO", "OZREC"))
+    loading_art = shpi.images(GAME / "GAMEDATA/RENDER/PC/OUTLOAD.QFS")
     raw = {}
     for name in ("preview", "logo", "scene", "background"):
         p = out / "raw" / f"{name}.png"
@@ -140,23 +145,23 @@ def main():
         print(f"{name}: {raw[name].width}x{raw[name].height} {raw[name].mode}")
     outline = Image.open(out / "track_outline.png").convert("RGBA")
 
-    art = {"menu_preview": make_preview(raw["preview"], ref)}
+    art = {"menu_preview": make_preview(raw["preview"], shpi.images(ART / "MAIN.QFS")["trk5"])}
     art["info_rec6"], art["info_rec7"] = make_logo(raw["logo"])
     art["records_rec6"], art["records_rec7"] = art["info_rec6"], art["info_rec7"]
     art["menu_badge_on"], art["menu_badge_off"] = make_badges(raw["logo"])
 
     records = art["records_back"] = fit(raw["background"], (640, 480), (0, 0.5))
     panel = np.clip(np.asarray(records)[:, :335] * 1.5, 0, 255).astype(np.uint8)
-    panel[(np.asarray(Image.open(ref / "info_sldr.png").convert("RGB")).sum(2) == 0)] = 0
+    panel[(np.asarray(info_art["sldr"].convert("RGB")).sum(2) == 0)] = 0
     art["info_sldr"] = Image.fromarray(panel)
 
     scene = fit(raw["scene"], (640, 480))
     info = art["info_back"] = place_scene(scene, outline, 215, (265, 125, 345, 290), 0)
     load = art["loading_back"] = place_scene(scene, outline, 0, (330, 40, 290, 320), 0.75)
-    art["loading_eng1"] = lettering(ref, "loading_back.png", "loading_eng1.png", LOADING_AT, load)
-    art["loading_eng2"] = lettering(ref, "loading_back.png", "loading_eng2.png", CACHING_AT, load)
-    art["records_engl"] = lettering(ref, "records_back.png", "records_engl.png", RECORDS_AT, records)
-    art["records_esta"] = lettering(ref, "records_back.png", "records_esta.png", STATS_AT, records)
+    art["loading_eng1"] = lettering(loading_art, "eng1", LOADING_AT, load)
+    art["loading_eng2"] = lettering(loading_art, "eng2", CACHING_AT, load)
+    art["records_engl"] = lettering(records_art, "engl", RECORDS_AT, records)
+    art["records_esta"] = lettering(records_art, "esta", STATS_AT, records)
     art["info_engl"], loc_x = make_location(info, Image.open(out / "raw/location.png"))
     for name, im in art.items():
         im.save(out / f"{name}.png")

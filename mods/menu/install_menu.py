@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Add the Vector M12's and Class D's menu cards, badges and names.
+
+    python mods/menu/install_menu.py
+
+To change a picture, replace the PNG in art/ and run it again.
+  MAIN.QFS   carg, clsd   preview cards
+             vec5, vecd   Vector badge, bright and dimmed
+             D5, Dd       Class D badge, made from the game's Class B badge
+  text.eng   the names
+"""
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from lib import shpi, text  # noqa: E402
+from lib.paths import ART, GAME  # noqa: E402
+
+CARD_AT = (196, 316)
+BADGE_CENTRE = (548, 67)
+NAMES = ((112, "Vector M12"), (111, "Vector M12"), (346, "class D"))
+
+# The letter's opening in the B badge
+HOLE = 255
+LEFT, TOP, BOTTOM = 27, 14, 29
+
+
+def right_edge(y):
+    return 32 if y < 20 else 31 if y < 28 else 30
+
+
+def b_to_d(entry):
+    """Join the two openings of the B into one."""
+    w, h = struct.unpack_from("<2H", entry, 4)
+    src = np.frombuffer(entry, np.uint8, w * h, 16).reshape(h, w)
+    px = src.copy()
+    px[TOP - 1:BOTTOM + 2, LEFT:34] = HOLE
+    for y in range(TOP, BOTTOM + 1):
+        right = right_edge(y)
+        for x in range(LEFT, right + 1):
+            end, side = y in (TOP, BOTTOM), x in (LEFT, right)
+            if end and side:
+                continue                        # rounded corners
+            if end or side:
+                px[y, x] = src[16, LEFT]
+            else:
+                near = min((16, 17, 25, 26), key=lambda s: (abs(s - y), s))
+                px[y, x] = src[near, LEFT + 1 + (x - LEFT - 1) % 3]
+    return entry[:16] + px.tobytes() + entry[16 + w * h:]
+
+
+def main():
+    def card(name):
+        return shpi.indexed(Image.open(HERE / "art" / name), *CARD_AT)
+
+    def badge(name):
+        im = Image.open(HERE / "art" / name)
+        return shpi.indexed(im, BADGE_CENTRE[0] - im.width // 2, BADGE_CENTRE[1] - im.height // 2)
+
+    parts, tag = shpi.segments(ART / "MAIN.QFS")
+    stock = {names[0]: data for names, data in parts}
+    shpi.write(ART / "MAIN.QFS", shpi.replace(parts, {
+        b"carg": card("card_m12.png"), b"clsd": card("card_class_d.png"),
+        b"vec5": badge("vector_badge.png"), b"vecd": badge("vector_badge_dim.png"),
+        b"D5  ": b_to_d(stock[b"B5  "]), b"Dd  ": b_to_d(stock[b"Bd  "])}), tag)
+
+    for name in ("text.eng", "mix/text.eng"):
+        path = GAME / name
+        if path.exists():
+            data = path.read_bytes()
+            for number, string in NAMES:
+                data = text.put(data, number, string)
+            path.write_bytes(data)
+    print("menu art and names installed")
+
+
+if __name__ == "__main__":
+    main()
