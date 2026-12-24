@@ -23,6 +23,7 @@ Three coupled changes:
      g_textures +4    0x6cf184  -> NEW textures base + 4  (palette)
      g_textures +8    0x6cf188  -> NEW textures base + 8  (fmt)
      g_textures +0x10 0x6cf190  -> NEW textures base +0x10 (id)
+     g_textures end   0x10cf190 -> NEW textures end +0x10  (shutdown loop bound)
    (+0xc / size has no absolute reference.)  Each immediate value is a unique .bss address, so
    every occurrence is replaced.  Cap patched via FUN_00406190's `B8 00002000 C204` signature.
 
@@ -313,6 +314,14 @@ def apply(exe):
     _replace_all(pe.d, OLD_TEXTURES + 4,  new_textures + 4,  "g_textures+4",   2)
     _replace_all(pe.d, OLD_TEXTURES + 8,  new_textures + 8,  "g_textures+8",   1)
     _replace_all(pe.d, OLD_TEXTURES + 16, new_textures + 16, "g_textures+0x10", 2)
+    # shutdown loop end: one past the last descriptor (id field)
+    _replace_all(pe.d, OLD_TEXTURES + (OLD_CAP >> 2) * TEX_STRIDE + 16,
+                 new_textures + (NEW_CAP >> 2) * TEX_STRIDE + 16, "g_textures end", 2)
+    # context-recreate loop end: `cmp ebx, end`. Matched with its opcode because an unrelated
+    # variable sits at the same address.
+    old_end = OLD_TEXTURES + (OLD_CAP >> 2) * TEX_STRIDE
+    rc = _find1(pe.d, b"\x81\xFB" + struct.pack("<I", old_end), "context-recreate loop end")
+    struct.pack_into("<I", pe.d, rc + 2, new_textures + (NEW_CAP >> 2) * TEX_STRIDE)
 
     # raise the texture cap (grTexMaxAddress / FUN_00406190)
     cap = _find1(pe.d, CAP_SIG, "texture cap") + CAP_IMM_OFF
