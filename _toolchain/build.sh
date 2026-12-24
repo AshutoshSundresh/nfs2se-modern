@@ -74,4 +74,11 @@ echo "== post-build: M12 handling (Lotus Esprit V8 grip/steering/brakes) =="
 python "$SRC/../../mods/m12-car/handling_esprit.py" apply || echo "WARN: m12 handling_esprit failed"
 echo "== post-build: bridge M12 data (accel + top speed) into the exe caves =="
 python "$SRC/../../mods/m12-car/bridge_perf.py" apply --exe "$OUT" || echo "WARN: m12 bridge_perf failed"
+# Raceway also changes game files (text.eng, MAIN.QFS, SKY.FSH): "revert" restores those from their
+# .trk9bak backups so they are not extended twice. Drop the exe backup first, it is from the last build.
+echo "== post-build: Raceway as track 9 =="
+rm -f "$OUT.trk9bak"
+TRACK9="$SRC/../../mods/new-track"
+{ python "$TRACK9/install_track.py" "$GAMEDIR" "$APPDATA/.nfs2se" revert \
+  && python "$TRACK9/install_track.py" "$GAMEDIR" "$APPDATA/.nfs2se" "$TRACK9/raceway" --no-traffic; } || echo "WARN: track 9 install failed"
 echo "== DONE: $(stat -c %s "$OUT" 2>/dev/null) bytes =="

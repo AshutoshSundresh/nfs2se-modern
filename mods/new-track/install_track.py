@@ -19,8 +19,9 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "mods/bigger-grid"), str(ROOT / "mods/textures")]
+sys.path[:0] = [str(ROOT / "mods/bigger-grid"), str(ROOT / "mods/textures"), str(ROOT / "mods/ai-speeds")]
 sys.dont_write_bytecode = True
+import gen_ai_speeds  # noqa: E402
 from fsh import load_shpi  # noqa: E402
 from patch_bigger_grid import PE  # noqa: E402
 
@@ -297,10 +298,17 @@ def add_sky(path, backup):
 
 # ---------------------------------------------------------------- records
 
-def install_records(game, save, km):
-    """Default records: Outback's names with times scaled to the lap length."""
+def lap_time(col):
+    feat = gen_ai_speeds.features(gen_ai_speeds.track_points(col.read_bytes()))
+    return (feat[3] / gen_ai_speeds.speeds(feat, gen_ai_speeds.PARAMS)).sum()
+
+
+def install_records(game, save):
+    """Default records: Pacific Spirit's, scaled by the AI speed model's lap times."""
+    se = game / "GAMEDATA/TRACKS/SE"
+    scale = lap_time(se / "TR09.COL") / lap_time(se / "TR04.COL")
     stats = game / "FEDATA/PC/STATS"
-    text = (stats / "OZ.SSF").read_bytes().split(b"\r\n")
+    text = (stats / "PAC.SSF").read_bytes().split(b"\r\n")
     out, recs, i = [], [], 0
     vals = [k for k, l in enumerate(text) if l.strip() and not l.lstrip(b'"').startswith(b"//")][1:]
     lines = list(text)
@@ -308,7 +316,7 @@ def install_records(game, save, km):
     assert len(vals) == 31 * 4, len(vals)
     for i in range(31):
         name, car, time, skill = (lines[k].strip() for k in vals[i * 4:i * 4 + 4])
-        time = round(int(time) * float(km) / 7.5)
+        time = round(int(time) * scale)
         lines[vals[i * 4 + 2]] = str(time).encode()
         recs.append(struct.pack("<10shihh", name[:9], int(car), time, int(skill), 0))
     (stats / "RACE.SSF").write_bytes(b"\r\n".join(lines))
@@ -351,7 +359,7 @@ def main():
     patched = patch_exe(exe.read_bytes(), name_id, LOGO_CENTRE[0] - logo.width // 2, km, miles, traffic)
     install_tracks(game, tracks, backup)
     install_art(game, art, backup)
-    install_records(game, save, km)
+    install_records(game, save)
     for p, b in ((game / "text.eng", text), (exe, patched)):
         backup(p)
         p.write_bytes(b)
