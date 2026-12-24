@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build "Need For Speed II SE/nfs2se-modern.exe" from NFSIISE-source and apply the mods in mods/.
-# Needs in _toolchain/: mingw32/ (winlibs i686, with yasm and nasm in bin/) and SDL2-2.32.10/.
+# Run setup.sh first.
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MINGW="$ROOT/_toolchain/mingw32"
