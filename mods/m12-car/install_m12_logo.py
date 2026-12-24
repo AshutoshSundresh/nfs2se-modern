@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
-"""Add a VECTOR manufacturer wordmark (vec5 / vecd) to MAIN.QFS for the Vector M12's dashboard emblem.
+"""Add the Vector badge (vec5 / vecd) to MAIN.QFS for the Vector M12's car-setup emblem.
 
 The car-setup screen draws the selected car's emblem as "<prefix>5", prefix = off_409F38[66 + carIndex]
-(exe sub_40B6C4). The 16th car (M12, index 15) overflows onto slot 81 = "tko" (knockout), so its emblem
-renders as the knockout logo tko5. The exe side (mods/roster/patch_roster.py step 13) overrides that one
-slot with a "vec" prefix for car 15 only -- in the emblem-only code path loc_40BBBC, so the real knockout
-mode badge is untouched. This script supplies the "vec5" art it then loads.
+(exe sub_40B6C4). The 16th car (M12, index 15) overflows onto slot 81 = "tko" (knockout). The exe side
+(mods/roster/patch_roster.py step 13) substitutes the "vec" prefix for that car only.
 
-Input: mods/m12-car/assets/vector_wordmark.png -- an RGBA wordmark (opaque gold letters, transparent
-elsewhere). Adds TWO new SHPI entries "vec5" (highlighted) + "vecd" (dim = darkened), each a 16B image
-header (code 0x7b, palrel, w, h, 8 hotspot bytes copied from fzr5 (or tko5) so it sits in the emblem slot) + w*h
-indices + a code-0x2a palette (256 x 4-byte BGRA -- the format the menu renderer honours incl. alpha).
-Quantised to <=256 (colour,alpha) pairs. Names are exact 4 bytes "vec5"/"vecd". Reversible via backup.
+Input: assets/vector_badge.png (vec5) and assets/vector_badge_dim.png (vecd), RGBA. Each entry is a 16-byte
+image header (code 0x7b, palette offset, w, h, position), w*h indices and a code-0x2a palette of 256 BGRA
+colours. apply replaces existing vec5/vecd entries. If track 9 is installed, reinstall it afterwards
+(install_track.py revert, this script, install_track.py), because its backup holds a copy of MAIN.QFS.
 
     python install_m12_logo.py apply | revert | status
 """
@@ -23,9 +20,12 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 QFS  = ROOT / "Need For Speed II SE" / "FEDATA" / "PC" / "ART" / "MAIN.QFS"
 BAK  = QFS.with_suffix(".QFS.m12logo.bak")
-SRC  = Path(__file__).resolve().parent / "assets" / "vector_wordmark.png"
+ASSETS = Path(__file__).resolve().parent / "assets"
+CENTRE = (548, 67)          # emblem centre on the 640x480 screen
 sys.path.insert(0, str(ROOT / "mods/class-d/tools"))
+sys.path.insert(0, str(ROOT / "mods/new-track"))
 from qfs import qfs_decompress            # noqa: E402
+from install_track import indexed         # noqa: E402
 
 def _stored(data: bytes) -> bytes:
     n = len(data); out = bytearray([0x10, 0xFB, (n>>16)&0xFF, (n>>8)&0xFF, n&0xFF])
@@ -39,47 +39,24 @@ def _dir(fsh):
     num = struct.unpack_from("<I", fsh, 8)[0]; tag = bytes(fsh[12:16])
     return num, tag, [[bytes(fsh[16+i*8:16+i*8+4]), struct.unpack_from("<I", fsh, 16+i*8+4)[0]] for i in range(num)]
 
-def _build_entry(rgba, misc8):
-    w, h = rgba.size; pixels = list(rgba.getdata())
-    pal = []; idx = {}; indices = bytearray()
-    for p in pixels:
-        if p in idx: indices.append(idx[p])
-        elif len(pal) < 256: idx[p] = len(pal); indices.append(len(pal)); pal.append(p)
-        else:
-            best = min(range(len(pal)), key=lambda i: sum((pal[i][k]-p[k])**2 for k in range(4)))
-            idx[p] = best; indices.append(best)
-    while len(pal) < 256: pal.append((0, 0, 0, 0))
-    palrel = 16 + w*h
-    hdr = bytes([0x7b, palrel & 0xFF, (palrel>>8) & 0xFF, (palrel>>16) & 0xFF]) + struct.pack("<HH", w, h) + bytes(misc8)
-    palhdr = bytes([0x2a, 0, 0, 0, 0, 1, 1, 0]) + bytes(8)
-    paldata = b"".join(bytes([c[2], c[1], c[0], c[3]]) for c in pal)   # BGRA(+alpha)
-    return hdr + bytes(indices) + palhdr + paldata, len(idx)
-
-def _make(fsh):
-    num, tag, ents = _dir(fsh)
-    byname = {n.rstrip(b"\x00 ").decode("latin1"): o for n, o in ents}
-    v5 = Image.open(SRC).convert("RGBA")
-    vd = Image.new("RGBA", v5.size)
-    vd.putdata([(c[0]*45//100, c[1]*45//100, c[2]*45//100, c[3]) for c in v5.getdata()])
-    # hotspot/anchor: copy from fzr5 (a 122x45 car emblem, same size as our wordmark) so the wide
-    # wordmark is anchored correctly in the emblem box. (tko5 is 85x85 -> anchored a 122-wide image too
-    # far right and clipped it.) Fall back to tko5 if the dims don't match fzr5.
-    src = "fzr5" if struct.unpack_from("<HH", fsh, byname["fzr5"]+4) == v5.size else "tko5"
-    misc8 = fsh[byname[src]+8:byname[src]+16]
-    e5, n5 = _build_entry(v5, misc8); ed, nd = _build_entry(vd, misc8)
-    return e5, ed, n5, nd
+def _make():
+    v5 = Image.open(ASSETS / "vector_badge.png").convert("RGBA")
+    vd = Image.open(ASSETS / "vector_badge_dim.png").convert("RGBA")
+    x, y = CENTRE[0] - v5.width // 2, CENTRE[1] - v5.height // 2
+    return indexed(v5, x, y), indexed(vd, x, y)
 
 def apply():
     fsh = bytearray(qfs_decompress(QFS.read_bytes()))
     if fsh[:4] != b"SHPI": raise SystemExit("MAIN.QFS not SHPI")
     num, tag, ents = _dir(fsh)
-    e5, ed, n5, nd = _make(fsh)
+    e5, ed = _make()
     offs = sorted({o for _, o in ents})
     seg = {o: bytes(fsh[o:(offs[i+1] if i+1 < len(offs) else len(fsh))]) for i, o in enumerate(offs)}
     names = [n for n, _ in ents]; existing = {n.rstrip(b"\x00 ") for n in names}
-    new = [(nm, blob) for nm, blob in ((b"vec5", e5), (b"vecd", ed)) if nm not in existing]
-    if not new:
-        print("m12-logo: vec5/vecd already present"); status(); return
+    art = {b"vec5": e5, b"vecd": ed}
+    for n, o in ents:
+        if n in art: seg[o] = art[n] + bytes(-len(art[n]) % 4)
+    new = [(nm, blob) for nm, blob in art.items() if nm not in existing]
     cnt = len(names) + len(new)
     cur = 16 + cnt*8; blob = bytearray(); newoff = {}
     for o in offs:
@@ -94,7 +71,7 @@ def apply():
     struct.pack_into("<I", out, 4, len(out))
     if not BAK.exists(): shutil.copyfile(QFS, BAK)
     QFS.write_bytes(_stored(bytes(out)))
-    print("M12 logo installed: vec5 (%d colours) + vecd (%d colours) added to MAIN.QFS" % (n5, nd))
+    print("M12 badge installed: vec5 + vecd in MAIN.QFS")
     status()
 
 def revert():
