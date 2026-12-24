@@ -58,6 +58,9 @@ python "$SRC/../../mods/fullgrid-traffic/patch_fullgrid_traffic.py" apply --exe 
 echo "== post-build: real traffic cars in full-grid bonus/Class-D races (bonus-traffic-fix) =="
 rm -f "$OUT.btfbak"
 python "$SRC/../../mods/bonus-traffic-fix/patch_bonus_traffic_fix.py" apply --exe "$OUT" || echo "WARN: bonus-traffic-fix patch failed"
+echo "== post-build: bigger full grid (12 cars) + enlarged texture arena =="
+rm -f "$OUT.biggridbak"
+python "$SRC/../../mods/bigger-grid/patch_bigger_grid.py" apply --exe "$OUT" || echo "WARN: bigger-grid patch failed"
 # == M12 physics tunes (GAME DATA, not the exe) ==
 # These edit CARDATA.VIV / PM12.DAT, not $OUT, and each re-tunes from a stable clean baseline (.pm12bak
 # / .m12datbak), so DON'T drop those backups here (unlike the exe-patch steps above). They need the M12
