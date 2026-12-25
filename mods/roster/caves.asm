@@ -12,6 +12,7 @@ section head align=1
     dd tombstone,  opp_len
     dd class_d,    badge_len
     dd emblem,     emblem_len
+    dd shine_style, shine_len
 
 %macro at 1
     times %1 - 0x48769B - ($ - $$) db 0
@@ -245,3 +246,30 @@ emblem:                         ; car 15 lands on the knockout badge "tko" in th
 .name:
     db "vec", 0
 emblem_len equ $ - $$
+
+; ---------------------------------------------------------------- 0x4A8310
+section shine vstart=0x4A8310 align=1 follows=emblem_
+
+shine_style:                    ; eax = car, returns its row in the reflection table
+    cmp eax, M12
+    je .f50
+    dec eax
+    cmp eax, 13
+    ja .default
+    jmp STYLE_HOOK + 6
+.default:
+    jmp STYLE_HOOK + 0x2B
+.f50:                           ; the M12 has the F50's body parts
+    mov eax, 4
+    ret
+
+shine_strength:                 ; edx = car, paint brightness at [esp+8]
+    mov eax, [esp+8]
+    sar eax, 2
+    cmp edx, M12
+    jne STRENGTH_HOOK + 7
+    add eax, 0x40
+    imul eax, eax, SHINE
+    shr eax, 8
+    jmp STRENGTH_HOOK + 10
+shine_len equ $ - $$
