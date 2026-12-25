@@ -3,9 +3,9 @@
 
     python mods/m12-car/install_m12.py
 
-The model and textures come from carpacks/m12. The engine, gearbox, weight and top speed are the real car's. Handling
-starts as a copy of the Ford GT90's, the closest stock car in weight. The sound is made from the Italdesign Cala's,
-which also has a Lamborghini engine. docs/physics.md describes the physics files.
+The model and textures come from carpacks/m12; model.py reshapes them. The engine, gearbox, weight and top speed are
+the real car's. Handling starts as a copy of the Ford GT90's, the closest stock car in weight. The sound is made from
+the Italdesign Cala's, which also has a Lamborghini engine. docs/physics.md describes the physics files.
 """
 import shutil
 import struct
@@ -16,6 +16,8 @@ import numpy as np
 from scipy import ndimage, signal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import model  # noqa: E402
+import paint  # noqa: E402
 from lib import shpi, viv  # noqa: E402
 from lib.paths import CARDATA, CARMODEL, CARPACKS, GAME  # noqa: E402
 
@@ -150,8 +152,9 @@ def main():
     members = viv.read(archive)
     stock = {name.lower(): data for name, data in members}
     physics = performance(stock["pgt90.dat"])
+    geo = model.model((PACK / "M12.geo").read_bytes())
     viv.write(archive, viv.replace(members, {
-        "m12.geo": (PACK / "M12.geo").read_bytes(),
+        "m12.geo": geo,
         "m12.dat": opponent(stock["gt90.dat"], physics),
         "pm12.dat": physics}))              # the game reads this one, not the loose copies
     for folder in (CARDATA, CARMODEL):
@@ -159,9 +162,10 @@ def main():
         shutil.copyfile(folder / "PMCF1.DES", folder / "PM12.DES")
     shutil.copyfile(CARDATA / "PMCF1.QDA", CARDATA / "PM12.QDA")
 
-    texture = remove_plate((PACK / "M12.qfs").read_bytes())
     for name in ("M12.QFS", "M12A.QFS"):
-        (CARMODEL / name).write_bytes(texture)
+        (CARMODEL / name).write_bytes(remove_plate((PACK / "M12.qfs").read_bytes()))
+        parts, tag = shpi.segments(CARMODEL / name)
+        shpi.write(CARMODEL / name, model.textures(parts, paint.panels(geo, model.palette_of(parts))), tag)
 
     sounds = GAME / "GAMEDATA/AUDIO/SFX/PC"
     for source, name in (("SIDCALA.BNK", "sM12.bnk"), ("OIDCALA.BNK", "oM12.bnk")):

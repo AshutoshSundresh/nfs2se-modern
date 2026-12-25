@@ -10,7 +10,7 @@ What a car needs:
 
 | | Where the M12 does it |
 |---|---|
-| Model (`.geo`) and textures (`.qfs`) | `m12-car/install_m12.py`, from the car pack |
+| Model (`.geo`) and textures (`.qfs`) | `m12-car/model.py`, which reshapes the car pack's; it describes the `.geo` format |
 | Physics (`.dat`) | `m12-car/install_m12.py`; see [physics.md](physics.md) |
 | Engine sound (`.bnk`) | `m12-car/install_m12.py`, made from the Cala |
 | Colours | `NFSIISE-source/src/mod_data.c` and `roster/patch_roster.py` |
