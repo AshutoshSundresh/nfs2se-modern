@@ -1,5 +1,9 @@
 # Bugatti EB110 SS
 
+- Body textures (`assets/maps.npz`) and engine sound (`assets/engine.wav`): made from Ryuji Kainoh's Bugatti EB110 SS
+  for Need for Speed: High Stakes (2001).
+- Horn (`assets/horn.wav`): from a Doug DeMuro video.
+
 Showcase slides (`art/slides`), cropped to 640x480:
 
 1. [Mecum Auctions](https://www.mecum.com/lots/1170349/1995-bugatti-eb110-super-sport/)
@@ -11,4 +15,4 @@ Showcase slides (`art/slides`), cropped to 640x480:
 7. [Classic & Sports Car](https://www.classicandsportscar.com/gallery/can-bugatti-eb110-super-sport-break-its-own-record)
 8. [DK Engineering](https://www.dkeng.co.uk/ferrari-sales/1310/blue_chip_competition_cars/bugatti_eb110_supersport.html)
 
-The photos belong to their owners.
+The photos and the horn clip belong to their owners.
