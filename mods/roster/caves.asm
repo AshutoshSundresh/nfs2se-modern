@@ -5,7 +5,6 @@ bits 32
 M12         equ 15
 TOMBSTONE   equ 13
 CLASS_D     equ 19
-%define HEAVY(x) (((x) * 3 + 5) / 10)   ; the M12 has 0.3x the McLaren's inverse mass and inertia
 
 section head align=1
     dd car_list,   main_len
@@ -41,34 +40,6 @@ null_guard:                     ; resource finder: a null key means "not found"
     at 0x4876D8
 card_name:
     db "carg", 0
-
-    at 0x4876E0
-car_update:                     ; per-car physics update, eax = car. edx must survive for the caller
-    push ecx
-    push ebp
-    mov ecx, eax
-    cmp byte [eax+0x8D], 0
-    jz .inactive
-    push edx
-    mov edx, [eax+0x21C]
-    test edx, edx
-    jz .go_on
-    mov edx, [edx]
-    cmp edx, M12
-    jne .go_on
-    ; the engine leaves default values here for car 15, which makes it fly on contact
-    mov dword [eax+0xB4], HEAVY(0x0B570A)
-    mov dword [eax+0xB8], HEAVY(0x001693)
-    mov dword [eax+0xF4], HEAVY(0x22051E)
-    mov dword [eax+0xF8], HEAVY(0x000786)
-    mov dword [eax+0xFC], 0
-.go_on:
-    pop edx
-    jmp 0x462863
-.inactive:
-    pop ebp
-    pop ecx
-    ret
 
     at 0x487740
 player_bank:    db "sM12", 0

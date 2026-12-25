@@ -18,6 +18,7 @@ from lib.pe import assemble, jmp, run, symbol, u32  # noqa: E402
 
 M12 = 15
 M12_TOP_SPEED = 85              # m/s, as in m12-car/install_m12.py
+M12_WEIGHT = 1633               # kg, as in m12-car/install_m12.py
 M12_SHINE = 0.55                # reflection strength in high car detail, 1 = as strong as other cars
 CAR_LIST = 0x48769B             # start of caves.asm's main piece
 CODE_SLOT = 0x4AFCA7            # file name code of car 15
@@ -25,6 +26,7 @@ COLOUR_SLOT = 0x4ADD2F + M12 * 2    # first palette entry and count
 STYLE_HOOK = 0x46DDB5           # picks a car's row in the reflection table
 STRENGTH_HOOK = 0x46F110        # reflection strength from the paint
 SPEED_TABLE = 0x4AF11F          # real top speed per car
+WEIGHT_TABLE = 0x4B1BCF         # weight per car in collisions, in units of 100 kg; 12 bytes apart
 CARD_SLOTS = (0x40F31B, 0x40F3AB)   # car 15 in the two preview card tables
 # operands of "cmp x, 15": file name code, colour setup, base physics file, three physics checks, and the surface
 # directions that reflections are drawn from
@@ -50,7 +52,7 @@ def patch(pe, exe):
     for va, size in zip(pieces[::2], pieces[1::2]):
         pe.fill(va, blob[at:at + size])
         at += size
-    null_guard, card_name, car_update, player_sound = 0x4876C0, 0x4876D8, 0x4876E0, 0x48774A
+    null_guard, card_name, player_sound = 0x4876C0, 0x4876D8, 0x48774A
     opponent_sound = blob.index(bytes.fromhex("83fa0f72"), 40) - 40 + CAR_LIST
     tombstone, class_d, vec, style = pieces[2], pieces[4], pieces[6], pieces[8]
     strength = style + blob.index(bytes.fromhex("8b442408c1f802"), 40) - (len(blob) - pieces[9])
@@ -61,11 +63,11 @@ def patch(pe, exe):
         pe.write(va, bytes([M12 + 1]), bytes([M12]))
     pe.write(COLOUR_SLOT, bytes([144, 6]))
     pe.write(SPEED_TABLE + M12 * 4, u32(round(M12_TOP_SPEED * 65536)))
+    pe.write(WEIGHT_TABLE + M12 * 12, u32(round(M12_WEIGHT / 100 * 65536)), u32(0x8000))    # the slot's own is 50 kg
     for va in CARD_SLOTS:
         pe.write(va, u32(card_name), bytes(4))
 
     pe.write(0x480BF3, jmp(0x480BF3, null_guard, 6), bytes.fromhex("5156575589c1"))
-    pe.write(0x462853, jmp(0x462853, car_update, 16), bytes.fromhex("515589c180b88d0000000075035d59c3"))
     pe.write(0x446F8B, jmp(0x446F8B, player_sound), bytes.fromhex("8b74946457"))
     pe.write(0x446EDB, jmp(0x446EDB, opponent_sound, 7), bytes.fromhex("83fa0f7c0231d2"))
     pe.write(detail, jmp(detail, 0x487868, 7))
