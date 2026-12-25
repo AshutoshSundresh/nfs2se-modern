@@ -1,11 +1,8 @@
 # Mods
 
-The game has two exes here:
+These are for `nfs2se-modern.exe`, which `_toolchain/build.sh` builds from source.
 
-- **modern**, `nfs2se-modern.exe`: built from source by `_toolchain/build.sh`. Most mods are for this one.
-- **retail**, `nfs2sen.exe`: the original.
-
-## Modern: applied by the build
+## Exe: applied by the build
 
 Each one also runs alone with `python <script> apply|revert|status`. Reverting restores the exe from just before
 that mod, so it also removes the ones applied after it.
@@ -41,16 +38,10 @@ Two are part of the source instead:
 
 Run these yourself, with `apply`, `revert` or `status`.
 
-| Script | Exe | What it does |
-|---|---|---|
-| `ai/grid.py` | both | More opponents use the three fastest AI drivers |
-| `ai/bonus_cars.py` | both | Bonus car opponents drive at full speed |
-| `retail/class_d.py` | retail | Bonus car and Class D opponents |
-| `retail/colors.py` | retail | More colours for the FZR 2000 and Tombstone |
-| `retail/draw_distance.py` | retail | See further |
-| `retail/hi_res.py` | retail | Larger window, 1024x768 rendering |
-| `retail/debug_cam.py` | retail | Free camera |
-| `retail/tank.py` | retail | Traffic becomes tanks |
+| Script | What it does |
+|---|---|
+| `ai/grid.py` | More opponents use the three fastest AI drivers |
+| `ai/bonus_cars.py` | Bonus car opponents drive at full speed |
 
 ## Tools
 

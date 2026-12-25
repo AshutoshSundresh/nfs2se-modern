@@ -1,4 +1,4 @@
-"""The game's text files (text.eng and its retail equivalents): numbered 12-byte records, then the strings."""
+"""The game's text files (text.eng): numbered 12-byte records, then the strings."""
 import struct
 
 

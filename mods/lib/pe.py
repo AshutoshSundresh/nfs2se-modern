@@ -141,14 +141,14 @@ def symbol(exe, name):
     return int(m.group(1), 16)
 
 
-def run(mod, patch, patched, exe=EXE):
+def run(mod, patch, patched):
     """Command line of an exe mod: patch(pe, exe path) edits the exe, patched(pe) tells if it already did.
 
     The backup is the whole exe as it was just before this mod, so reverting also drops every mod applied after it.
     """
     ap = argparse.ArgumentParser(description=f"{mod} mod")
     ap.add_argument("action", choices=("apply", "revert", "status"))
-    ap.add_argument("--exe", type=Path, default=exe)
+    ap.add_argument("--exe", type=Path, default=EXE)
     a = ap.parse_args()
     if not a.exe.exists():
         raise SystemExit(f"not found: {a.exe}")
@@ -169,26 +169,3 @@ def run(mod, patch, patched, exe=EXE):
     else:
         shutil.move(backup, a.exe)
         print(f"{mod}: reverted")
-
-
-def run_edits(mod, files):
-    """Command line of a mod made of plain byte edits: files = [(path, [(address, stock bytes, new bytes)])]."""
-    ap = argparse.ArgumentParser(description=f"{mod} mod")
-    ap.add_argument("action", choices=("apply", "revert", "status"))
-    swap_edits(mod, ap.parse_args().action, files)
-
-
-def swap_edits(mod, action, files):
-    exes = [(path, PE(path.read_bytes()), edits) for path, edits in files]
-    installed = all(pe.read(va, len(new)) == new for _, pe, edits in exes for va, _, new in edits)
-    if action == "status":
-        print(f"{mod}: {'installed' if installed else 'not installed'}")
-    elif installed == (action == "apply"):
-        print(f"{mod}: nothing to do")
-    else:
-        for path, pe, edits in exes:
-            for va, stock, new in edits:
-                pe.write(va, *((new, stock) if action == "apply" else (stock, new)))
-        for path, pe, _ in exes:
-            path.write_bytes(pe.d)
-        print(f"{mod}: {'installed' if action == 'apply' else 'reverted'}")
