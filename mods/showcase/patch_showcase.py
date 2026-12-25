@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Add the Vector M12 to the Showcase as its 13th car.
+"""Add the Vector M12 and the Bugatti EB110 to the Showcase, as its 13th and 14th cars.
 
     python mods/showcase/patch_showcase.py apply|revert|status [--exe FILE]
 
 The Showcase has its own car numbers, 0-11, and tables of file names for each car's history, info, slides and
-video. This moves the tables to a new section with a 13th entry and adds the code in showcase.asm. Apply it after
-the roster mod. The pictures and video come from mods/m12-car.
+video. This moves the tables to a new section with entries for the added cars and adds the code in showcase.asm.
+Apply it after the roster mod. Each car's install_showcase.py installs its pictures and video.
 """
 import struct
 import sys
@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.pe import assemble, call, jmp, run, u32  # noqa: E402
 
 SECTION = b".m12sc"
+CARS = 14
+MORE = bytes([CARS])
 TABLES = {"history": 0x416D07, "info": 0x416D37, "slides": 0x416D67, "videos": 0x416E27}
 SYMBOLS = ("history info slides videos stat_entry leave_showcase showcase_button enter_showcase "
            "history_captions timeline_text graph_button stat_text").split()
@@ -27,14 +29,14 @@ def patch(pe, exe):
     at = dict(zip(SYMBOLS, struct.unpack("<12I", blob[-48:])))
     del blob[-48:]
     for name, stock in TABLES.items():
-        blob[at[name] - va:at[name] - va + 48] = pe.read(stock, 48)
+        blob[at[name] - va:at[name] - va + 48] = pe.read(stock, 48)     # 12 entries
     pe.add_section(SECTION, bytes(blob))
 
-    # three functions copy a 12-entry table to the stack: point them at the new ones and copy 13
+    # three functions copy a 12-entry table to the stack: point them at the new ones and copy them all
     loads = sorted((pe.find(b"\xBE" + u32(TABLES[n]), n), n) for n in ("history", "info", "slides"))
     ends = [va for va, _ in loads[1:]] + [loads[-1][0] + 0x60]
     for (load, name), end in zip(loads, ends):
-        pe.write(load - 6, b"\x0D", b"\x0C")
+        pe.write(load - 6, MORE, b"\x0C")
         pe.write(load + 1, u32(at[name]))
         code = pe.read(load - 16, end - load + 16)
         pe.write(load - 16 + code.rindex(b"\x83\xEC\x30", 0, 16) + 2, b"\x40")      # sub esp
@@ -43,11 +45,8 @@ def patch(pe, exe):
             pe.write(load - 16 + i + 2, b"\x40")
             i = code.find(b"\x83\xC4\x30", i + 3)
 
-    # list setup: copy 13 names, count 13 cars
-    pe.write(pe.find(bytes.fromhex("b90c000000899c2470010000")) + 1, b"\x0D")
-    pe.write(pe.find(bytes.fromhex("b90c000000668b3581db4a00")) + 1, b"\x0D")
-    pe.write(pe.find(b"\xBE" + u32(TABLES["videos"])) + 1, u32(at["videos"]))
-    # the 13th video name on the stack gets overwritten, so read it from the table
+    pe.write(pe.find(bytes.fromhex("b90c000000668b3581db4a00")) + 1, MORE)      # number of cars
+    # the list of video names on the stack has no room for more: read them from the table
     pe.write(0x418053, b"\x8B\x34\x85" + u32(at["videos"]), bytes.fromhex("8bb484fc000000"))
 
     pe.write(0x41819A, jmp(0x41819A, at["stat_entry"]))
@@ -56,7 +55,8 @@ def patch(pe, exe):
     pe.write(0x417A34, jmp(0x417A34, at["enter_showcase"], 7), bytes.fromhex("31c0a09f4a1101"))
     pe.write(0x411D36, jmp(0x411D36, at["graph_button"], 9), bytes.fromhex("8a256bcc4a0080e4fe"))
     pe.write(0x41709E, jmp(0x41709E, at["history_captions"], 7), bytes.fromhex("6a02bbc8000000"))
-    pe.fill(0x416F2F, struct.pack("<2I", 814, 6))       # timeline: first text id and line count
+    for page in range(12, CARS):                        # timeline: first text id and line count
+        pe.fill(0x416ECF + page * 8, struct.pack("<2I", 814, 6))
     for site, target in ((0x417165, "timeline_text"), (0x414F5B, "stat_text"), (0x40AD1A, "stat_text")):
         pe.write(site, call(site, at[target]), call(site, GET_TEXT))
     # stray "class D" labels on every car's performance page: use an empty text instead

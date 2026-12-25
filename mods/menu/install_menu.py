@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Add the Vector M12's and Class D's menu cards, badges and names.
+"""Add the new cars' and Class D's menu cards, badges and names.
 
     python mods/menu/install_menu.py
 
 To change a picture, replace the PNG in art/ and run it again.
-  MAIN.QFS   carg, clsd   preview cards
+  MAIN.QFS   carg, carh, clsd   preview cards: M12, EB110, Class D
              vec5, vecd   Vector badge, bright and dimmed
+             eb15, eb1d   EB110 badge
              D5, Dd       Class D badge, made from the game's Class B badge
   text.eng   the names
 """
@@ -23,7 +24,7 @@ from lib.paths import ART, GAME  # noqa: E402
 
 CARD_AT = (196, 316)
 BADGE_CENTRE = (548, 67)
-NAMES = ((112, "Vector M12"), (111, "Vector M12"), (346, "class D"))
+NAMES = ((111, "Vector M12"), (112, "Bugatti EB110 SS"), (346, "class D"))      # 96 + car number
 
 # The letter's opening in the B badge
 HOLE = 255
@@ -65,8 +66,9 @@ def main():
     parts, tag = shpi.segments(ART / "MAIN.QFS")
     stock = {names[0]: data for names, data in parts}
     shpi.write(ART / "MAIN.QFS", shpi.replace(parts, {
-        b"carg": card("card_m12.png"), b"clsd": card("card_class_d.png"),
+        b"carg": card("card_m12.png"), b"carh": card("card_eb110.png"), b"clsd": card("card_class_d.png"),
         b"vec5": badge("vector_badge.png"), b"vecd": badge("vector_badge_dim.png"),
+        b"eb15": badge("eb110_badge.png"), b"eb1d": badge("eb110_badge_dim.png"),
         b"D5  ": b_to_d(stock[b"B5  "]), b"Dd  ": b_to_d(stock[b"Bd  "])}), tag)
 
     for name in ("text.eng", "mix/text.eng"):

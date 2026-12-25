@@ -1,29 +1,25 @@
-; Code for the Vector M12 (car 15) and Class D, placed in unused space in .text.
-; Defines come from patch_roster.py. Output: a table of (address, length), then the pieces.
+; Code for the added cars (15 and up) and Class D, placed in unused space in .text.
+; Defines come from patch_roster.py, which also builds the per-car tables these read. Every table starts at car 15.
+; Output: a list of (address, length) and one of entry points, then the pieces.
 bits 32
 
-M12         equ 15
 TOMBSTONE   equ 13
 CLASS_D     equ 19
+OLD_CARS    equ 15              ; cars the game came with
 
 section head align=1
-    dd car_list,   main_len
+    dd main_start, main_len
     dd tombstone,  opp_len
     dd class_d,    badge_len
     dd emblem,     emblem_len
     dd shine_style, shine_len
-
-%macro at 1
-    times %1 - 0x48769B - ($ - $$) db 0
-%endmacro
+    dd null_guard, player_sound, opponent_sound, split_sound1, split_sound2, detail_level, card, car_name, wing
+    dd tombstone, class_d, emblem, shine_style, shine_strength
 
 ; ---------------------------------------------------------------- 0x48769B
 section main vstart=0x48769B align=1 follows=head
+main_start:
 
-car_list:                       ; car select: one UTF-16 character per car
-    dw __utf16__('`abcdefghijklmno'), 0
-
-    at 0x4876C0
 null_guard:                     ; resource finder: a null key means "not found"
     test edx, edx
     jz .none
@@ -37,44 +33,92 @@ null_guard:                     ; resource finder: a null key means "not found"
     xor eax, eax
     ret
 
-    at 0x4876D8
-card_name:
-    db "carg", 0
-
-    at 0x487740
-player_bank:    db "sM12", 0
-opponent_bank:  db "oM12", 0
-player_sound:                   ; edx = car; the stock list has 15 names
-    cmp edx, M12
-    je .m12
+player_sound:                   ; edx = car; the stock lists have 15 names
     mov esi, [esp+edx*4+0x64]
-    jmp short .done
-.m12:
-    mov esi, player_bank
+    cmp edx, OLD_CARS
+    jb .done
+    mov esi, [edx*4+PLAYER_BANKS-OLD_CARS*4]
 .done:
     push edi
     jmp 0x446F90
+
 opponent_sound:
-    cmp edx, M12
+    cmp edx, OLD_CARS
     jb .stock
-    je .m12
+    cmp edx, LAST
+    jbe .added
     xor edx, edx
 .stock:
     jmp 0x446EE2
-.m12:
-    mov esi, opponent_bank
+.added:
+    mov esi, [edx*4+OPPONENT_BANKS-OLD_CARS*4]
     mov edi, esp
     jmp 0x446A61
 
-    at 0x487868
-detail_level:                   ; the M12's low-detail models are a Ferrari F50: always use level 0
+%macro split 1                  ; split screen: both players' cars
+    mov esi, [esp+edx*4+0xA0]
+    cmp edx, OLD_CARS
+    jb %1
+    mov esi, [edx*4+PLAYER_BANKS-OLD_CARS*4]
+    jmp %1
+%endmacro
+split_sound1:
+    split 0x4469F5
+split_sound2:
+    split 0x446A61
+
+detail_level:                   ; the added cars have no low-detail models of their own: always use level 0
     mov eax, [ebp+0x21C]
-    cmp dword [eax], M12
-    jne .store
+    mov eax, [eax]
+    sub eax, OLD_CARS
+    cmp eax, LAST-OLD_CARS
+    ja .store
     xor edx, edx
 .store:
     mov [esp+0x9C], edx
     jmp DETAIL_HOOK + 7
+
+card:                           ; preview card. eax = car << 16, the stock list on the stack has 16 rows
+    sar eax, 16
+    mov ecx, ebp
+    cmp eax, OLD_CARS
+    jae .added
+    mov eax, [esp+eax*4+0x40]
+    jmp CARD_HOOK + 9
+.added:
+    mov eax, [eax*4+CARDS-OLD_CARS*4]
+    jmp CARD_HOOK + 9
+
+car_name:                       ; eax = car, 15 or more, returns its name in the race results
+    sub eax, OLD_CARS
+    cmp eax, LAST-OLD_CARS
+    ja .traffic
+    mov eax, [eax*4+NAMES]
+    ret
+.traffic:
+    mov eax, 116                ; "traffic"
+    jmp GET_TEXT
+
+wing:                           ; active wing. eax = the wing's node, edx = car. The model has it raised
+    push ecx
+    mov ecx, [edx+0x660]        ; 0 = flush, WING_FRAMES = raised
+    cmp dword [edx+0x2B8], WING_SPEED
+    jl .lower
+    cmp ecx, WING_FRAMES
+    jge .place
+    inc ecx
+    jmp .place
+.lower:
+    test ecx, ecx
+    jle .place
+    dec ecx
+.place:
+    mov [edx+0x660], ecx
+    sub ecx, WING_FRAMES
+    imul ecx, ecx, WING_STEP
+    mov [eax+0x48], ecx
+    pop ecx
+    jmp FIXED_WING              ; no rotation
 main_len equ $ - $$
 
 ; ---------------------------------------------------------------- 0x44C64C
@@ -86,7 +130,7 @@ tombstone:                      ; opponent colour in eax, car at [ebx-0C]: Tombs
     mov eax, 24
     jmp COLOUR_HOOK + 16
 .stock:
-    mov ecx, 150
+    mov ecx, COLOURS
     jmp COLOUR_HOOK + 5
 opp_len equ $ - $$
 
@@ -113,44 +157,49 @@ badge_len equ $ - $$
 ; ---------------------------------------------------------------- 0x47CBA9
 section emblem_ vstart=0x47CBA9 align=1 follows=badge
 
-emblem:                         ; car 15 lands on the knockout badge "tko" in the emblem table: use "vec"
-    mov ecx, [esp+eax]
-    cmp byte [CAR], M12
-    jne .stock
-    cmp ecx, 0x4A9418
-    jne .stock
-    mov ecx, .name
+emblem:                         ; di = badge being drawn: 3 and 4 are the players' cars, edx = car * 4
+    mov ecx, [esp+eax]          ; from car 15 the stock table has the knockout and class badges
+    cmp edx, OLD_CARS*4
+    jb .stock
+    cmp di, 3
+    jb .stock
+    cmp di, 4
+    ja .stock
+    mov ecx, [edx+EMBLEMS-OLD_CARS*4]
 .stock:
     push ecx
     push dword EMBLEM_FORMAT
     jmp EMBLEM_HOOK + 9
-.name:
-    db "vec", 0
 emblem_len equ $ - $$
 
 ; ---------------------------------------------------------------- 0x4A8310
 section shine vstart=0x4A8310 align=1 follows=emblem_
 
 shine_style:                    ; eax = car, returns its row in the reflection table
-    cmp eax, M12
-    je .f50
+    cmp eax, OLD_CARS
+    jb .stock
+    cmp eax, LAST
+    jbe .f50
+.stock:
     dec eax
     cmp eax, 13
     ja .default
     jmp STYLE_HOOK + 6
 .default:
     jmp STYLE_HOOK + 0x2B
-.f50:                           ; the M12 has the F50's body parts
+.f50:                           ; the added cars have the F50's body parts
     mov eax, 4
     ret
 
 shine_strength:                 ; edx = car, paint brightness at [esp+8]
     mov eax, [esp+8]
     sar eax, 2
-    cmp edx, M12
-    jne STRENGTH_HOOK + 7
+    cmp edx, OLD_CARS
+    jb STRENGTH_HOOK + 7
+    cmp edx, LAST
+    ja STRENGTH_HOOK + 7
     add eax, 0x40
-    imul eax, eax, SHINE
+    imul eax, [edx*4+SHINES-OLD_CARS*4]
     shr eax, 8
     jmp STRENGTH_HOOK + 10
 shine_len equ $ - $$

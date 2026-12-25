@@ -1,4 +1,4 @@
-; New section for the M12's Showcase page. SECTION_VA comes from patch_showcase.py, which also copies the
+; New section for the added cars' Showcase pages. SECTION_VA comes from patch_showcase.py, which also copies the
 ; stock entries into the four tables and strips the address list at the end.
 bits 32
 org SECTION_VA
@@ -7,138 +7,164 @@ CAR         equ 0x1114A9F       ; selected car
 GET_TEXT    equ 0x4202D9
 DRAW_TEXT   equ 0x40AC42
 GRAPH_ITEM  equ 0x4ACC6B        ; bit 0 = greyed out
-
-%macro room 2                   ; pad the block that starts at %1 to %2 bytes
-    times %2 - ($ - %1) db 0
-%endmacro
+; The added cars are 15 and up in the game, and 12 and up in the Showcase
+FIRST       equ 15
+FIRST_PAGE  equ 12
+CARS        equ 2               ; Vector M12, Bugatti EB110 SS
 
 history:    times 12 dd 0
-            dd s_history
+            dd m12_history, eb_history
 info:       times 12 dd 0
-            dd s_info
+            dd m12_info, eb_info
 slides:     times 12 dd 0
-            dd s_slides
+            dd m12_slides, eb_slides
 videos:     times 12 dd 0
-            dd s_video
-s_info:     db "m12", 0
-s_slides:   db "sldm12", 0
-s_history:  db "hism12", 0
-s_video:    db "m12av", 0
+            dd m12_video, eb_video
+m12_info:    db "m12", 0
+m12_slides:  db "sldm12", 0
+m12_history: db "hism12", 0
+m12_video:   db "m12av", 0
+eb_info:     db "eb11", 0
+eb_slides:   db "sldeb11", 0
+eb_history:  db "hiseb11", 0
+eb_video:    db "eb11av", 0
             align 4, db 0
 
-stat_entry:                     ; stats page, edx = car: the M12 uses the Isdera's layout with its own values
+stat_entry:                     ; stats page, edx = car: added cars use the Isdera's layout with their own values
     push ebx
     push ecx
     push esi
     push edi
     sub esp, 0x90
-    mov byte [stat_flag], 0
-    cmp edx, 12
+    mov byte [stat_page], 0
+    cmp edx, FIRST_PAGE
     jb .stock
-    mov byte [stat_flag], 1
+    mov [stat_page], dl
+    sub byte [stat_page], FIRST_PAGE-1
 .stock:
     cmp edx, 11
     jbe .go
     mov edx, 11
 .go:
     jmp 0x4181A4
-    room stat_entry, 56
 
-leave_showcase:                 ; the M12 is number 12 inside the Showcase and 15 outside
+leave_showcase:                 ; back to the car's number outside the Showcase
     cmp ebx, 0x4ACB2B
     jne .stock
-    cmp byte [CAR], 12
-    jne .stock
-    mov byte [CAR], 15
+    cmp byte [CAR], FIRST_PAGE
+    jb .stock
+    cmp byte [CAR], FIRST_PAGE+CARS-1
+    ja .stock
+    add byte [CAR], FIRST-FIRST_PAGE
 .stock:
     mov eax, [esp+0x26]
     sar eax, 16
     jmp 0x414CE4
-    room leave_showcase, 48
 
 showcase_button:                ; stock greys Graph and Showcase out for cars above 11
     cmp byte [CAR], 11
     jbe 0x411CFA
-    cmp byte [CAR], 15
-    jne 0x4119D5
+    cmp byte [CAR], FIRST
+    jb 0x4119D5
+    cmp byte [CAR], FIRST+CARS-1
+    ja 0x4119D5
     or byte [GRAPH_ITEM], 1
     jmp 0x411CFA
-    room showcase_button, 40
 
 enter_showcase:
     xor eax, eax
     mov al, [CAR]
-    cmp al, 15
-    jne .go
-    mov al, 12
-    mov byte [CAR], 12
+    cmp al, FIRST
+    jb .go
+    cmp al, FIRST+CARS-1
+    ja .go
+    sub al, FIRST-FIRST_PAGE
+    mov [CAR], al
 .go:
     jmp 0x417A3B
-    room enter_showcase, 32
 
-s_caption1: db "W8 Twin Turbo", 0
-s_caption2: db "W2", 0
-s_caption3: db "M12 ASR", 0
-s_1971:     db "1971: Company founded", 0
-s_1978:     db "1978: W2 prototype", 0
-s_1989:     db "1989: W8 Twin Turbo", 0
-s_1992:     db "1992: Avtech WX-3", 0
-s_1995:     db "1995: M12 unveiled", 0
-s_1996:     db "1996: M12 production", 0
+; History page: three captions, then six lines of timeline
+m12_h0:     db "W8 Twin Turbo", 0
+m12_h1:     db "W2", 0
+m12_h2:     db "M12 ASR", 0
+m12_t0:     db "1971: Company founded", 0
+m12_t1:     db "1978: W2 prototype", 0
+m12_t2:     db "1989: W8 Twin Turbo", 0
+m12_t3:     db "1992: Avtech WX-3", 0
+m12_t4:     db "1995: M12 unveiled", 0
+m12_t5:     db "1996: M12 production", 0
+eb_h0:      db "EB110 SS", 0
+eb_h1:      db "Type 57SC Atlantic", 0
+eb_h2:      db "Type 73A", 0
+eb_t0:      db "1909: Company founded", 0
+eb_t1:      db "1924: Type 35", 0
+eb_t2:      db "1936: 57SC Atlantic", 0
+eb_t3:      db "1987: Company revived", 0
+eb_t4:      db "1991: EB110 GT", 0
+eb_t5:      db "1992: EB110 SS", 0
             align 4, db 0
-timeline:   dd s_1971, s_1978, s_1989, s_1992, s_1995, s_1996
-history_flag: db 0
+captions:   dd m12_h0, m12_h1, m12_h2
+            dd eb_h0, eb_h1, eb_h2
+timeline:   dd m12_t0, m12_t1, m12_t2, m12_t3, m12_t4, m12_t5
+            dd eb_t0, eb_t1, eb_t2, eb_t3, eb_t4, eb_t5
+history_page: db 0              ; 1 = first added car, 0 = a stock car
             align 4, db 0
 
 %macro caption 3
+    lea eax, [esi+esi*2]
+    mov eax, [eax*4+captions-FIRST_PAGE*12+%3*4]
     mov ecx, 0x12
     mov ebx, %1
     mov edx, %2
-    mov eax, %3
     push 2
     push 3
     call DRAW_TEXT
 %endmacro
 
 history_captions:               ; esi = car
-    cmp esi, 12
+    cmp esi, FIRST_PAGE
     jb .stock
-    mov byte [history_flag], 1
-    mov esi, 12
-    caption 0xC8, 0xEC, s_caption1
-    caption 0x15E, 0x29, s_caption2
-    caption 0x15E, 0xEC, s_caption3
+    lea eax, [esi-FIRST_PAGE+1]
+    mov [history_page], al
+    caption 0xC8, 0xEC, 0
+    caption 0x15E, 0x29, 1
+    caption 0x15E, 0xEC, 2
     jmp 0x41710E
 .stock:
-    mov byte [history_flag], 0
+    mov byte [history_page], 0
     push 2
     mov ebx, 0xC8
     jmp 0x4170A5
-    room history_captions, 160
 
-timeline_text:                  ; eax = text id: the M12 borrows the McLaren's timeline, ids 814-819
-    cmp byte [history_flag], 0
+timeline_text:                  ; eax = text id: added cars borrow the McLaren's timeline, ids 814-819
+    cmp byte [history_page], 0
     je .stock
-    mov edx, eax
-    sub edx, 814
-    cmp edx, 6
-    jae .stock
-    mov eax, [edx*4+timeline]
+    cmp eax, 814
+    jb .stock
+    cmp eax, 819
+    ja .stock
+    push edx
+    movzx edx, byte [history_page]
+    imul edx, 6
+    add edx, eax
+    mov eax, [edx*4+timeline-(6+814)*4]
+    pop edx
     ret
 .stock:
     jmp GET_TEXT
-    room timeline_text, 48
 
-graph_button:                   ; the graphs have no data for the M12: keep them greyed out
+graph_button:                   ; the graphs have no data for added cars: keep them greyed out
     mov ah, [GRAPH_ITEM]
     and ah, 0xFE
-    cmp byte [CAR], 15
-    jne .go
+    cmp byte [CAR], FIRST
+    jb .go
+    cmp byte [CAR], FIRST+CARS-1
+    ja .go
     or ah, 1
 .go:
     jmp 0x411D3F
-    room graph_button, 40
 
+; Stats page of each car
 v0:  db "$184,000", 0           ; general, ids 442-448
 v1:  db "production", 0
 v2:  db "3600 lbs", 0
@@ -158,14 +184,36 @@ v15: db "425 lb-ft @ 5200 rpm", 0
 v16: db "7600 rpm", 0
 v17: db "12.6 in. / 12.2 in.", 0
 v18: db "235/40ZR18 / 325/30ZR18", 0
+
+e0:  db "$350,000", 0
+e1:  db "production", 0
+e2:  db "3126 lbs", 0
+e3:  db "n/a", 0
+e4:  db "173.2 in.", 0
+e5:  db "76.4 in.", 0
+e6:  db "44.3 in.", 0
+e7:  db "218 mph", 0
+e8:  db "3.2 sec", 0
+e9:  db "n/a", 0
+e10: db "manual", 0
+e11: db "6 speed", 0
+e12: db "60 valve, V-12, 4 turbos", 0
+e13: db "3499 cc", 0
+e14: db "611 bhp @ 8250 rpm", 0
+e15: db "479 lb-ft @ 4200 rpm", 0
+e16: db "8700 rpm", 0
+e17: db "12.7 in. / 12.7 in.", 0
+e18: db "245/40ZR18 / 325/30ZR18", 0
      align 4, db 0
+STATS       equ 19              ; values per car
 stats:      dd v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18
-stat_flag:  db 0
+            dd e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17, e18
+stat_page:  db 0                ; 1 = first added car, 0 = a stock car
             align 4, db 0
 
 stat_text:                      ; eax = text id. edx must survive: menu drawing uses it as a position
     push edx
-    cmp byte [stat_flag], 0
+    cmp byte [stat_page], 0
     je .stock
     mov edx, eax
     sub edx, 442
@@ -182,21 +230,17 @@ stat_text:                      ; eax = text id. edx must survive: menu drawing 
 .stock:
     pop edx
     jmp GET_TEXT
-.general:
-    mov eax, [edx*4+stats]
-    pop edx
-    ret
+.mechanical:
+    add edx, 5
 .performance:
     add edx, 7
-    mov eax, [edx*4+stats]
+.general:
+    movzx eax, byte [stat_page]
+    imul eax, STATS
+    add eax, edx
+    mov eax, [eax*4+stats-STATS*4]
     pop edx
     ret
-.mechanical:
-    add edx, 12
-    mov eax, [edx*4+stats]
-    pop edx
-    ret
-    room stat_text, 112
 
     ; address list, not part of the section
     dd history, info, slides, videos, stat_entry, leave_showcase, showcase_button, enter_showcase

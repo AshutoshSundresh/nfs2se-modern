@@ -18,6 +18,7 @@ import numpy as np
 from scipy.fft import dctn
 
 W, H, FPS, ARATE = 304, 224, 15, 22050
+MAX_FRAME = 16100               # stock clips stay below 16128 bytes per frame, by raising the quantiser scale
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 
 # ---- MPEG-1 B.14 VLC (code,bits) + run/level (ffmpeg mpeg12data.c) ----
@@ -26,12 +27,12 @@ RUN = [0]*40+[1]*18+[2]*5+[3]*4+[4]*3+[5]*3+[6]*3+[7]*2+[8]*2+[9]*2+[10]*2+[11]*
 LEV = list(range(1,41))+list(range(1,19))+list(range(1,6))+list(range(1,5))+[1,2,3]*3+[1,2]*10+[1]*15
 ENC = {(RUN[i], LEV[i]): VLC[i] for i in range(111)}
 ZZ = [0,1,8,16,9,2,3,10,17,24,32,25,18,11,4,5,12,19,26,33,40,48,41,34,27,20,13,6,7,14,21,28,35,42,49,56,57,50,43,36,29,22,15,23,30,37,44,51,58,59,52,45,38,31,39,46,53,60,61,54,47,55,62,63]
-# Quantisation per coefficient, measured from ffmpeg's decoder. The same table is used for luma and chroma.
+# Quantisation per coefficient at scale 1, measured from ffmpeg's decoder. The same table is used for luma and chroma.
 Q = np.array([2.00,1.67,1.85,2.96,3.00,2.96,3.15,3.71,1.67,2.05,2.52,2.70,2.96,3.44,3.70,3.70,1.85,2.52,3.27,3.28,3.15,3.79,4.03,4.48,2.96,2.70,3.28,3.44,2.96,3.96,4.21,4.94,3.00,2.96,3.15,2.96,4.00,4.47,4.46,5.46,2.96,3.44,3.79,3.96,4.47,4.94,5.46,7.05,3.15,3.70,4.03,4.21,4.46,5.46,6.68,7.88,3.71,3.70,4.48,4.94,5.46,7.05,7.88,10.31], float)
 
 
-def _encode_block(bits, px):
-    qc = np.round(dctn(px - 128.0, norm='ortho').ravel() / Q).astype(int)
+def _encode_block(bits, px, q):
+    qc = np.round(dctn(px - 128.0, norm='ortho').ravel() / q).astype(int)
     hw = 1  # DC halfword
     bits.append((int(np.clip(qc[0], -512, 510)) & 0x3FF, 10))  # 511 (0x1ff) is reserved end-of-frame
     zz = np.array([qc[ZZ[zi]] for zi in range(64)])
@@ -52,14 +53,16 @@ def _encode_block(bits, px):
     return hw
 
 
-def encode_frame(Y, U, V):
+def encode_frame(Y, U, V, scale):
+    q = Q * scale
+    q[0] = Q[0]                                   # the scale leaves the DC value alone
     bits, hw = [], 0
     for mx in range(W // 16):
         for my in range(H // 16):
-            hw += _encode_block(bits, V[my*8:my*8+8, mx*8:mx*8+8])   # Cr
-            hw += _encode_block(bits, U[my*8:my*8+8, mx*8:mx*8+8])   # Cb
+            hw += _encode_block(bits, V[my*8:my*8+8, mx*8:mx*8+8], q)   # Cr
+            hw += _encode_block(bits, U[my*8:my*8+8, mx*8:mx*8+8], q)   # Cb
             for dy, dx in ((0,0),(0,8),(8,0),(8,8)):
-                hw += _encode_block(bits, Y[my*16+dy:my*16+dy+8, mx*16+dx:mx*16+dx+8])
+                hw += _encode_block(bits, Y[my*16+dy:my*16+dy+8, mx*16+dx:mx*16+dx+8], q)
     # end of frame: ffmpeg does not need it, but the game reads on until it finds this
     bits.append((0x1ff, 10))
     # pack MSB-first, then byteswap 16-bit words to storage order
@@ -75,7 +78,7 @@ def encode_frame(Y, U, V):
         sw += bytes([be[i+1], be[i]])
     words = (hw + 1) // 2
     nchunks = ((words + 31) // 32) * 32
-    hdr = struct.pack("<IHHHHHH", 0, W, H, nchunks, 0x3800, 1, 2)
+    hdr = struct.pack("<IHHHHHH", 0, W, H, nchunks, 0x3800, scale, 2)
     return hdr + bytes(sw)
 
 
@@ -171,12 +174,15 @@ def build(src_mp4, out_dct, do_audio=True, max_sec=None):
 
     astate = [0, 0, 0, 0]
     emitted = 0                                   # running audio sample position (for continuous, in-sync chunks)
+    scale = 1
     for f in range(nframes):
         base = f * fsz
         Y = np.frombuffer(vp[base:base+ys], np.uint8).reshape(H, W).astype(float)
         U = np.frombuffer(vp[base+ys:base+ys+cs], np.uint8).reshape(H//2, W//2).astype(float)
         V = np.frombuffer(vp[base+ys+cs:base+fsz], np.uint8).reshape(H//2, W//2).astype(float)
-        vpl = encode_frame(Y, U, V)
+        scale = max(1, scale - 1)
+        while len(vpl := encode_frame(Y, U, V, scale)) > MAX_FRAME:
+            scale += 1
         out += b"mTCD" + struct.pack("<I", 8+len(vpl)) + vpl
         if do_audio:
             target = int(round((f+1) * ARATE / FPS))          # cumulative samples this frame should reach

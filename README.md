@@ -1,8 +1,8 @@
 # Need For Speed II SE mods
 
-Adds a car, a track and a set of fixes to Need For Speed II SE (1997):
+Adds two cars, a track and a set of fixes to Need For Speed II SE (1997):
 
-- **Vector M12**, a 16th car, with its own Showcase page
+- **Vector M12** and **Bugatti EB110 SS**, a 16th and 17th car, each with its own Showcase page
 - **Raceway**, a ninth track, with AI made for it
 - **Class D**, opponents in the three bonus cars
 - 12-car grids, with traffic
@@ -32,7 +32,7 @@ bash _toolchain/build.sh        # builds the exe and applies the exe mods
 
 `setup.sh` tells you if a game file is missing. Close the game before running the other two.
 
-Play with `Need For Speed II SE/nfs2se-modern.exe`. The M12 and Raceway show up once the bonus cars and the bonus
+Play with `Need For Speed II SE/nfs2se-modern.exe`. The new cars and Raceway show up once the bonus cars and the bonus
 track are unlocked.
 
 If the game is somewhere else, set `NFS2_DIR` to its folder.
@@ -42,11 +42,11 @@ If the game is somewhere else, set `NFS2_DIR` to its folder.
 - **Leave a mod out:** remove it from the list at the end of `_toolchain/build.sh` and build again. `showcase`
   needs `roster`, and `new-track` needs `fullgrid-traffic`.
 - **Change a picture:** replace the PNG in the mod's `art/` folder and run `install_data.py` again.
-- **Change how the M12 drives:** edit the numbers at the top of `mods/m12-car/install_m12.py`, then run both
-  commands again.
+- **Change how a new car drives:** edit the numbers at the top of `mods/m12-car/install_m12.py` or
+  `mods/eb110/install_eb110.py`, then run both commands again.
 - **Add your own:** see [docs/new-car.md](docs/new-car.md) and [docs/new-track.md](docs/new-track.md).
 
 ## Credits
 
-The exe is built on [NFSIISE](https://github.com/zaps166/NFSIISE) by zaps166. Raceway's credits are in
-[its folder](mods/new-track/raceway/CREDITS.md).
+The exe is built on [NFSIISE](https://github.com/zaps166/NFSIISE) by zaps166. [Raceway](mods/new-track/raceway/CREDITS.md) and the
+[EB110](mods/eb110/CREDITS.md) have their own credits.

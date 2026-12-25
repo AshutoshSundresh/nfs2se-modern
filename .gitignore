@@ -25,6 +25,7 @@
 *.bak
 *.dct
 !/mods/m12-car/M12AV.DCT
+!/mods/eb110/EB11AV.DCT
 *.mp4
 check.png
 __pycache__/

@@ -124,7 +124,7 @@ def remove_plate(qfs):
 
 def engine_sound(bank, pitch=0.72, drive=3.2, mix=0.72, bias=0.20, low=0.35):
     """Lower a sound bank's pitch without changing its length, then add distortion and bass."""
-    head = 0xC0
+    head = struct.unpack_from("<I", bank, 8)[0]
     pcm = np.frombuffer(bank, "<i2", (len(bank) - head) // 2, head).astype(float)
     n = len(pcm)
     slow = np.interp(np.arange(0, n - 1, pitch), np.arange(n), pcm)

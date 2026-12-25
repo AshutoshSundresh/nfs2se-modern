@@ -15,12 +15,12 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path[:0] = [str(HERE), str(HERE.parent)]
 import narration  # noqa: E402
 from lib import shpi, viv  # noqa: E402
 from lib.paths import ART, GAME  # noqa: E402
 
-PICTURES = HERE / "art"
+DETAILS = ("gnrl", "mech", "perf")
 
 
 def badge(im, w, h):
@@ -40,17 +40,28 @@ def badge(im, w, h):
     return index.tobytes(), pal.tobytes()
 
 
-def replace_images(source, target, images):
+def fill_black(pixels, original):
+    """The game leaves out black pixels in the detail pictures: allow them only where the original has them."""
+    v, gap = np.frombuffer(pixels, "<u2").copy(), np.frombuffer(original, "<u2") == 0
+    v[v == 0] = 1                   # the darkest blue
+    v[gap] = 0
+    return v.tobytes()
+
+
+def replace_images(source, target, images, folder):
     parts, tag = shpi.segments(source)
     new = {}
     for names, data in parts:
         name = names[0].decode().strip("\0 ")
         if name in images:
             w, h = struct.unpack_from("<2H", data, 4)
-            im = Image.open(PICTURES / images[name])
+            im = Image.open(folder / images[name])
             if data[0] == 0x78:
                 pixels = shpi.rgb565(im if im.size == (w, h) else im.convert("RGB").resize((w, h), Image.LANCZOS))
-                new[names[0]] = data[:16] + pixels[16:16 + w * h * 2] + data[16 + w * h * 2:]
+                pixels = pixels[16:16 + w * h * 2]
+                if name in DETAILS:
+                    pixels = fill_black(pixels, data[16:16 + w * h * 2])
+                new[names[0]] = data[:16] + pixels + data[16 + w * h * 2:]
             else:
                 index, pal = badge(im, w, h)
                 at = int.from_bytes(data[1:4], "little") + 16
@@ -60,31 +71,37 @@ def replace_images(source, target, images):
     shpi.write(target, shpi.replace(parts, new), tag)
 
 
-def install_narration():
-    """Clips 120-123: car 12 in the Showcase, parts 0-3."""
+def install_narration(car, folder):
+    """Clips <car>0 to <car>3, with the car's number in the Showcase."""
     archives = sorted((GAME / "FEDATA/PC/AUDIO").glob("*/*.VIV"))
     template = dict(viv.read(GAME / "FEDATA/PC/AUDIO/ENGLISH/ENGLISH.VIV"))["000"]
-    clips = {f"12{i}": narration.clip(PICTURES / f"narration/{i + 1}.wav", template) for i in range(4)}
+    clips = {f"{car}{i}": narration.clip(folder / f"{i + 1}.wav", template) for i in range(4)}
     for path in archives:
         members = viv.read(path)
         names = [name for name, _ in members]
-        if "120" not in names:
-            at = names.index("114") + 1 if "114" in names else len(names)
+        if f"{car}0" not in names:
+            at = max((i + 1 for i, name in enumerate(names) if name.isdigit()), default=len(names))
             members[at:at] = clips.items()
         viv.write(path, viv.replace(members, clips), align=2)
 
 
-def main():
-    replace_images(ART / "MAC.QFS", ART / "M12.QFS", {
-        **{name: f"showcase/{name}.png" for name in ("back", "gnrl", "mech", "perf")},
-        **{name: "showcase/badge.png" for name in ("car6", "car7", "cpg6", "cpg7")}})
-    replace_images(ART / "HISMAC.QFS", ART / "HISM12.QFS", {
-        name: f"history/{name}.png" for name in ("back", "engl", "fren", "germ", "itly", "span", "swed")})
+def install(car, code, video, art):
+    """Everything on a car's page. car = its number in the Showcase, code = its part of the file names."""
+    replace_images(ART / "MAC.QFS", ART / f"{code}.QFS", {
+        **{name: f"showcase/{name}.png" for name in ("back", *DETAILS)},
+        **{name: "showcase/badge.png" for name in ("car6", "car7", "cpg6", "cpg7")}}, art)
+    replace_images(ART / "HISMAC.QFS", ART / f"HIS{code}.QFS", {
+        name: f"history/{name}.png" for name in ("back", "engl", "fren", "germ", "itly", "span", "swed")}, art)
     for i in range(1, 9):
         n = i if i > 1 else ""
-        replace_images(ART / f"SLIDES/SLDMAC{n}.QFS", ART / f"SLIDES/SLDM12{n}.QFS", {"back": f"slides/{i}.png"})
-    shutil.copyfile(HERE / "M12AV.DCT", GAME / "FEDATA/PC/MOVIES/M12AV.DCT")
-    install_narration()
+        slide = next((art / "slides").glob(f"{i}.*"))
+        replace_images(ART / f"SLIDES/SLDMAC{n}.QFS", ART / f"SLIDES/SLD{code}{n}.QFS", {"back": slide}, art)
+    shutil.copyfile(video, GAME / "FEDATA/PC/MOVIES" / f"{code}AV.DCT")
+    install_narration(car, art / "narration")
+
+
+def main():
+    install(12, "M12", HERE / "M12AV.DCT", HERE / "art")
     print("Vector M12 Showcase: files installed")
 
 

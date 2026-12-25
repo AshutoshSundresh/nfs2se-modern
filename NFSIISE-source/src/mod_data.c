@@ -1,16 +1,18 @@
 /* Data for the mods in mods/. The patch scripts find these by name in the linker map. */
 
-/* Menu settings moved out of the way of car 15's colour (mods/roster). */
-unsigned char g_m12_flag_ab0 = 0;
-unsigned char g_m12_flag_acb = 0;
+/* Menu settings moved out of the way of the added cars' colours, two per car (mods/roster). */
+unsigned char g_menu_flags[8] = {0};
+
+/* Tables for the added cars, filled in by mods/roster. */
+const unsigned char g_roster_data[1024] = {0};
 
 /* Minimap dot colours, filled in by the game at the start of a race. One per palette entry. */
-unsigned int mclaren_color_table[150] = {0};
+unsigned int mclaren_color_table[156] = {0};
 
 /* Car colours: hue, saturation, value (0-255) and a fourth value the game keeps with them.
- * 0-88 are the stock palette with a few changes. Then McLaren F1 (89-123), Ferrari F355 (124-143) and
- * Vector M12 (144-149). mods/mclaren-colors sets which entries each car uses. */
-const int mclaren_ext_palette[150*4] = {
+ * 0-88 are the stock palette with a few changes. Then McLaren F1 (89-123), Ferrari F355 (124-143),
+ * Vector M12 (144-149) and Bugatti EB110 (150-155). mods/mclaren-colors sets which entries each car uses. */
+const int mclaren_ext_palette[156*4] = {
      0,   0, 210,  80,  /*   0 stock 0 */
      0,   0,  60, 110,  /*   1 stock 1 */
    254, 215, 249,  96,  /*   2 stock 2 */
@@ -161,4 +163,10 @@ const int mclaren_ext_palette[150*4] = {
    253, 235, 213,  80,  /* 147 Vector M12 Bright Red #D5111C */
    132, 255, 148,  80,  /* 148 Vector M12 Metallic Teal #008594 */
     32,   9, 231,  80,  /* 149 Vector M12 White #E7E5DF */
+   159, 241, 219,  80,  /* 150 Bugatti EB110 French Racing Blue #0C44DB */
+   149,  11, 188,  80,  /* 151 Bugatti EB110 Silver #B4B8BC */
+   170,  23,  22,  80,  /* 152 Bugatti EB110 Black #141416 */
+    32, 223, 242,  80,  /* 153 Bugatti EB110 Yellow #F2C01E */
+   253, 229, 200,  80,  /* 154 Bugatti EB110 Red #C8141C */
+    42,   3, 233,  80,  /* 155 Bugatti EB110 White #E9E9E6 */
 };
