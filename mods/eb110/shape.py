@@ -77,7 +77,12 @@ def build(base):
     # nose and bonnet
     for i in range(3):
         for r in range(3):
-            face(0, (H[r][i], H[r][i + 1], H[r + 1][i + 1], H[r + 1][i]))
+            near, far = H[r][i:i + 2], H[r + 1][i:i + 2]
+            if r == 2:                                  # a panel of its own for the top edge of the headlights
+                row = [tuple(np.array(p) * .75 + np.array(q) * .25) for p, q in zip(near, far)]
+                face(0, (near[0], near[1], row[1], row[0]))
+                near = row
+            face(0, (near[0], near[1], far[1], far[0]))
         face(3, (N2[i], N2[i + 1], H[0][i + 1], H[0][i]))
         face(3, (N3[i], N3[i + 1], N2[i + 1], N2[i]), "body", out=(0, 0, 1))
 
