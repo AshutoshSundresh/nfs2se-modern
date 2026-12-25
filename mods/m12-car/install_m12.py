@@ -31,7 +31,7 @@ HANDLING = (*range(11, 19), *range(62, 89))     # grip, steering and brakes, cop
 GEAR_SPEEDS = 0.805
 POWER = 0.82
 
-PLATE = ("e020", "e018", "b003", "v000")        # texture pieces that show the blank licence plate
+PLATE = ("e020", "e018", "v000")        # texture pieces that show the blank licence plate
 
 
 def base_physics(mclaren):
