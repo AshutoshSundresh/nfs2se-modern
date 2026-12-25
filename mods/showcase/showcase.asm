@@ -6,7 +6,6 @@ org SECTION_VA
 CAR         equ 0x1114A9F       ; selected car
 GET_TEXT    equ 0x4202D9
 DRAW_TEXT   equ 0x40AC42
-GRAPH_ITEM  equ 0x4ACC6B        ; bit 0 = greyed out
 ; The added cars are 15 and up in the game, and 12 and up in the Showcase
 FIRST       equ 15
 FIRST_PAGE  equ 12
@@ -61,14 +60,13 @@ leave_showcase:                 ; back to the car's number outside the Showcase
     sar eax, 16
     jmp 0x414CE4
 
-showcase_button:                ; stock greys Graph and Showcase out for cars above 11
+showcase_button:                ; stock greys the Showcase button out for cars above 11
     cmp byte [CAR], 11
     jbe 0x411CFA
     cmp byte [CAR], FIRST
     jb 0x4119D5
     cmp byte [CAR], FIRST+CARS-1
     ja 0x4119D5
-    or byte [GRAPH_ITEM], 1
     jmp 0x411CFA
 
 enter_showcase:
@@ -153,17 +151,6 @@ timeline_text:                  ; eax = text id: added cars borrow the McLaren's
 .stock:
     jmp GET_TEXT
 
-graph_button:                   ; the graphs have no data for added cars: keep them greyed out
-    mov ah, [GRAPH_ITEM]
-    and ah, 0xFE
-    cmp byte [CAR], FIRST
-    jb .go
-    cmp byte [CAR], FIRST+CARS-1
-    ja .go
-    or ah, 1
-.go:
-    jmp 0x411D3F
-
 ; Stats page of each car
 v0:  db "$184,000", 0           ; general, ids 442-448
 v1:  db "production", 0
@@ -244,4 +231,4 @@ stat_text:                      ; eax = text id. edx must survive: menu drawing 
 
     ; address list, not part of the section
     dd history, info, slides, videos, stat_entry, leave_showcase, showcase_button, enter_showcase
-    dd history_captions, timeline_text, graph_button, stat_text
+    dd history_captions, timeline_text, stat_text

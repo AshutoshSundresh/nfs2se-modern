@@ -15,7 +15,7 @@ What a car needs:
 | Engine sound (`.bnk`) | `m12-car/install_m12.py`, made from the Cala |
 | Colours | `NFSIISE-source/src/mod_data.c` and `roster/patch_roster.py` |
 | Menu card, badge and name | `menu/install_menu.py` |
-| Car number, name, limits and driving | `CARS` in `roster/patch_roster.py` |
+| Car number, name, limits, driving and the graph in car select | `CARS` in `roster/patch_roster.py` |
 | Showcase page (optional) | `m12-car/install_showcase.py` and `showcase/` |
 
 Showcase pictures: a 640x480 backdrop, three 361x143 stat panels, eight 640x480 slides, a 640x480 history page with

@@ -19,15 +19,15 @@ CARS = 14
 MORE = bytes([CARS])
 TABLES = {"history": 0x416D07, "info": 0x416D37, "slides": 0x416D67, "videos": 0x416E27}
 SYMBOLS = ("history info slides videos stat_entry leave_showcase showcase_button enter_showcase "
-           "history_captions timeline_text graph_button stat_text").split()
+           "history_captions timeline_text stat_text").split()
 GET_TEXT = 0x4202D9
 
 
 def patch(pe, exe):
     va = pe.next_va()
     blob = bytearray(assemble(Path(__file__).with_name("showcase.asm"), SECTION_VA=va))
-    at = dict(zip(SYMBOLS, struct.unpack("<12I", blob[-48:])))
-    del blob[-48:]
+    at = dict(zip(SYMBOLS, struct.unpack("<11I", blob[-44:])))
+    del blob[-44:]
     for name, stock in TABLES.items():
         blob[at[name] - va:at[name] - va + 48] = pe.read(stock, 48)     # 12 entries
     pe.add_section(SECTION, bytes(blob))
@@ -53,7 +53,6 @@ def patch(pe, exe):
     pe.write(0x414CDD, jmp(0x414CDD, at["leave_showcase"], 7), bytes.fromhex("8b442426c1f810"))
     pe.write(0x4119C8, jmp(0x4119C8, at["showcase_button"], 13), bytes.fromhex("803d9f4a11010b0f8625030000"))
     pe.write(0x417A34, jmp(0x417A34, at["enter_showcase"], 7), bytes.fromhex("31c0a09f4a1101"))
-    pe.write(0x411D36, jmp(0x411D36, at["graph_button"], 9), bytes.fromhex("8a256bcc4a0080e4fe"))
     pe.write(0x41709E, jmp(0x41709E, at["history_captions"], 7), bytes.fromhex("6a02bbc8000000"))
     for page in range(12, CARS):                        # timeline: first text id and line count
         pe.fill(0x416ECF + page * 8, struct.pack("<2I", 814, 6))

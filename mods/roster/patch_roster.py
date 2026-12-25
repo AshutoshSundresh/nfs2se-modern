@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from lib.pe import assemble, jmp, run, symbol, u32  # noqa: E402
+from lib.pe import assemble, call, jmp, run, symbol, u32  # noqa: E402
 
 # In order from car 15; the last free number is 17. A car also needs its colours in NFSIISE-source/src/mod_data.c.
 CARS = (
@@ -25,11 +25,12 @@ CARS = (
      "colours": (144, 6),       # first palette entry and count
      "top_speed": 85,           # m/s, as in the car's install script
      "weight": 1633,            # kg, as in the car's install script
+     "graph": (4, 5, 1, 2),     # see GRAPHS
      "shine": 0.55,             # reflection strength in high car detail, 1 = as strong as other cars
      "card": "carg", "emblem": "vec",       # names in MAIN.QFS
      "sound": "M12"},           # sM12.bnk and oM12.bnk
     {"code": "EB11", "was": "OPP", "name": "Bugatti EB110 SS", "colours": (150, 6), "top_speed": 97, "weight": 1418,
-     "shine": 0.55,
+     "graph": (10, 10, 8, 8), "shine": 0.55,
      "wing": {"speed": 120,     # km/h, pops up above this
               "rise": 38, "frames": 20},        # RISE in eb110/shape.py, and how long it takes
      "card": "carh", "emblem": "eb1",
@@ -49,6 +50,11 @@ STYLE_HOOK = 0x46DDB5           # picks a car's row in the reflection table
 STRENGTH_HOOK = 0x46F110        # reflection strength from the paint
 CARD_HOOK = 0x4124E3            # picks a car's preview card
 GET_TEXT = 0x4202D9
+# Car select's graph: acceleration, top speed, braking and handling. The stock cars are ranked 1 to 12, 12 is best,
+# which follows their 0-150 mph time, top speed, braking strength and sideways grip. Each table with where it is read.
+GRAPHS = ((0x4AC073, 0x412347), (0x4AC037, 0x412384), (0x4AC0EB, 0x4123B9), (0x4AC0AF, 0x4123F1))
+GRAPH_CHECKS = (0x411DC8, 0x412005, 0x412311)   # "cmp car, 11": only cars up to 11 have a graph
+GREY_OUT = 0x4119D5             # greys the Graph and Showcase buttons out
 # operands of "cmp x, 15" that let cars below it through: file name code, colour setup, base physics file, three
 # physics checks, and the surface directions that reflections are drawn from
 BELOW = (0x4510C6, 0x40E3D9, 0x451074, 0x4415DE, 0x4741B4, 0x43A342, 0x46DF75)
@@ -82,6 +88,8 @@ def tables(pe, base):
     put("SPEED_COPY", speeds)
     put("CAR_LIST", "".join(chr(0x60 + n) for n in range(LAST + 1)).encode("utf-16le") + b"\0\0")  # car select
     put("SHINES", b"".join(u32(round(car["shine"] * 256)) for car in CARS))
+    for n, (table, _) in enumerate(GRAPHS):
+        put(f"GRAPH_COPY_{n}", pe.read(table, FIRST * 4) + b"".join(u32(car["graph"][n]) for car in CARS))
     pointers("CARDS", [car["card"] for car in CARS])
     pointers("EMBLEMS", [car["emblem"] for car in CARS])
     pointers("NAMES", [car["name"] for car in CARS])
@@ -112,7 +120,7 @@ def patch(pe, exe):
     badge = pe.find(bytes.fromhex("83c40c80ff020f85"), "class badge") + 3
     emblem = pe.find(bytes.fromhex("8b0c045168e8944a00"), "car emblem")
     opponent = pe.u32(badge - 7) - 6
-    names = [n for n in at if not n.endswith("COPY") and n != "CAR_LIST"]
+    names = [n for n in at if "COPY" not in n and n != "CAR_LIST"]
     wing = next(car["wing"] for car in CARS if "wing" in car)       # one car has one, the others' are fixed
     wing = {"WING_SPEED": round(wing["speed"] / 3.6 * 65536), "WING_FRAMES": wing["frames"],
             "WING_STEP": round(wing["rise"] * 256 / wing["frames"])}
@@ -120,15 +128,15 @@ def patch(pe, exe):
                     DETAIL_HOOK=detail, COLOUR_HOOK=colour, BADGE_HOOK=badge, EMBLEM_HOOK=emblem,
                     BADGE_JUMP=badge + 9 + struct.unpack("<i", pe.read(badge + 5, 4))[0], OPPONENT=opponent,
                     STYLE_HOOK=STYLE_HOOK, STRENGTH_HOOK=STRENGTH_HOOK, CARD_HOOK=CARD_HOOK,
-                    FIXED_WING=FIXED_WING, **wing,
+                    FIXED_WING=FIXED_WING, GREY_OUT=GREY_OUT, **wing,
                     EMBLEM_FORMAT=pe.u32(emblem + 5), **{n: at[n] for n in names})
-    pieces, entries = struct.unpack_from("<10I", blob), struct.unpack_from("<14I", blob, 40)
-    start = 40 + 56
+    pieces, entries = struct.unpack_from("<10I", blob), struct.unpack_from("<16I", blob, 40)
+    start = 40 + 64
     for va, size in zip(pieces[::2], pieces[1::2]):
         pe.fill(va, blob[start:start + size])
         start += size
     (null_guard, player_sound, opponent_sound, split1, split2, detail_level, card, car_name, moving_wing,
-     tombstone, class_d, vec, style, strength) = entries
+     graph_check, grey_out, tombstone, class_d, vec, style, strength) = entries
 
     for n, car in enumerate(CARS, FIRST):
         pe.write(CODES + n * 8, car["code"].encode().ljust(8, b"\0"), car["was"].encode().ljust(8, b"\0"))
@@ -148,6 +156,11 @@ def patch(pe, exe):
     for va in (0x41F4A5, 0x41F4CC):
         pe.write(va, jmp(va, car_name), bytes.fromhex("b870000000"))
     pe.write(CARD_HOOK, jmp(CARD_HOOK, card, 9), bytes.fromhex("c1f81089e98b448440"))
+    for (table, operand), copy in zip(GRAPHS, (n for n in at if n.startswith("GRAPH_COPY"))):
+        pe.write(operand, u32(at[copy]), u32(table))
+    for va in GRAPH_CHECKS:
+        pe.write(va, call(va, graph_check) + b"\x90" * 3, bytes.fromhex("66833d78870e010b"))
+    pe.write(GREY_OUT, jmp(GREY_OUT, grey_out, 14), bytes.fromhex("800d6bcc4a0001800d93cc4a0001"))
     pe.write(detail, jmp(detail, detail_level, 7))
     pe.write(colour, jmp(colour, tombstone))
     pe.write(emblem, jmp(emblem, vec, 9))

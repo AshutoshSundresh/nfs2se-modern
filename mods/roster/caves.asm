@@ -14,6 +14,7 @@ section head align=1
     dd emblem,     emblem_len
     dd shine_style, shine_len
     dd null_guard, player_sound, opponent_sound, split_sound1, split_sound2, detail_level, card, car_name, wing
+    dd graph_check, grey_out
     dd tombstone, class_d, emblem, shine_style, shine_strength
 
 ; ---------------------------------------------------------------- 0x48769B
@@ -119,6 +120,39 @@ wing:                           ; active wing. eax = the wing's node, edx = car.
     mov [eax+0x48], ecx
     pop ecx
     jmp FIXED_WING              ; no rotation
+graph_check:                    ; in place of "cmp car, 11": added cars have a graph too
+    push eax
+    movsx eax, word [0x10E8778] ; car on the preview card
+    cmp eax, OLD_CARS
+    jl .compare
+    cmp eax, LAST
+    jg .compare
+    xor eax, eax
+.compare:
+    cmp eax, 11
+    pop eax
+    ret
+
+grey_out:                       ; car select, esi = player's screen: added cars keep the Graph button
+    mov al, [0x1114A9F]         ; player 1's car
+    cmp esi, 0x4ACD03
+    je .car
+    mov al, [0x1114ABA]         ; player 2's
+    cmp esi, 0x4ACDB3
+    jne .grey
+.car:
+    cmp al, OLD_CARS
+    jb .grey
+    cmp al, LAST
+    ja .grey
+    and byte [0x4ACC6B], 0xFE
+    jmp .showcase
+.grey:
+    or byte [0x4ACC6B], 1
+.showcase:
+    or byte [0x4ACC93], 1
+    jmp GREY_OUT + 14
+
 main_len equ $ - $$
 
 ; ---------------------------------------------------------------- 0x44C64C
