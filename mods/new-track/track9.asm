@@ -154,7 +154,7 @@ no_traffic menu2_traffic, 0x4167bd, 0x416932    ; 0x416925: same, other menu
 
 ; 0x415307: option text id in dx, esi = menu row. The greyed-out traffic row reads "off".
 traffic_label:
-    cmp dword [esi + 0x10], 0x4ac3d3
+    cmp dword [esi + 0x0c], 0x1114ad8   ; the traffic setting
     jne LABEL_NEXT
     cmp byte [0x1114a90], 0
     je .off

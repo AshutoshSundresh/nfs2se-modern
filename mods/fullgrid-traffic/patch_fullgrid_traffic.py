@@ -29,7 +29,7 @@ def patch(pe, exe):
 
     site = pe.find(LABEL_SITE, "option label") + 7
     va = pe.next_va()
-    code = b"\x81\x7E\x10" + u32(LABELS)                # cmp dword [esi+10], labels
+    code = b"\x81\x7E\x0C" + u32(TRAFFIC_OFF)           # cmp dword [esi+0C], traffic off (the option's setting)
     code += b"\x75\x12"                                 # jne stock
     code += b"\x0F\xB6\x05" + u32(TRAFFIC_OFF)          # movzx eax, byte [traffic off]
     code += b"\x83\xE0\x01"                             # and eax, 1
