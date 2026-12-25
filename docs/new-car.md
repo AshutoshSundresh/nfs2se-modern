@@ -11,7 +11,7 @@ What a car needs:
 | | Where the M12 does it |
 |---|---|
 | Model (`.geo`) and textures (`.qfs`) | `m12-car/install_m12.py`, from the car pack |
-| Physics (`.dat`) | `m12-car/install_m12.py`, tuned from the McLaren F1 |
+| Physics (`.dat`) | `m12-car/install_m12.py`; see [physics.md](physics.md) |
 | Engine sound (`.bnk`) | `m12-car/install_m12.py`, made from the Cala |
 | Colours | `NFSIISE-source/src/mod_data.c` and `roster/patch_roster.py` |
 | Menu card, badge and name | `menu/install_menu.py` |

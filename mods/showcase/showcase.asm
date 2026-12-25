@@ -141,23 +141,23 @@ graph_button:                   ; the graphs have no data for the M12: keep them
 
 v0:  db "$184,000", 0           ; general, ids 442-448
 v1:  db "production", 0
-v2:  db "3580 lbs", 0
+v2:  db "3600 lbs", 0
 v3:  db "42% / 58%", 0
-v4:  db "172.2 in.", 0
-v5:  db "76.0 in.", 0
-v6:  db "42.5 in.", 0
-v7:  db "189 mph", 0            ; performance, ids 611-615
+v4:  db "188.2 in.", 0
+v5:  db "79.5 in.", 0
+v6:  db "44.5 in.", 0
+v7:  db "190 mph", 0            ; performance, ids 611-615
 v8:  db "4.8 sec", 0
-v9:  db "n/a", 0
+v9:  db "10.0 sec", 0
 v10: db "manual", 0
 v11: db "5 speed", 0
 v12: db "48 valve, V-12", 0     ; mechanical, ids 534-540
 v13: db "5707 cc", 0
-v14: db "492 bhp @ 7000 rpm", 0
+v14: db "490 bhp @ 6800 rpm", 0
 v15: db "425 lb-ft @ 5200 rpm", 0
-v16: db "7000 rpm", 0
-v17: db "13.0 in. / 13.0 in", 0
-v18: db "245/40ZR17 / 335/35ZR17", 0
+v16: db "7600 rpm", 0
+v17: db "12.6 in. / 12.2 in.", 0
+v18: db "235/40ZR18 / 325/30ZR18", 0
      align 4, db 0
 stats:      dd v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18
 stat_flag:  db 0

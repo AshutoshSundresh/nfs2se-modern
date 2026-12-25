@@ -62,7 +62,6 @@ car_update:                     ; per-car physics update, eax = car. edx must su
     mov dword [eax+0xF4], HEAVY(0x22051E)
     mov dword [eax+0xF8], HEAVY(0x000786)
     mov dword [eax+0xFC], 0
-    call gearbox
 .go_on:
     pop edx
     jmp 0x462863
@@ -96,81 +95,6 @@ opponent_sound:
     mov edi, esp
     jmp 0x446A61
 
-    at 0x487780
-top_speed:  dd TOP_SPEED        ; m/s * 65536, float
-accel:      dd ACCEL            ; share of each frame's speed gain that is kept, float
-standstill: dd 65536.0
-previous:   dd 0.0
-to_ms:      dd 0.0000152587890625
-sixth_low:  dd 60.0             ; rpm per m/s that identifies top gear
-sixth_high: dd 91.0
-sixth_rpm:  dd 89.0             ; rpm per m/s shown in top gear, redline at top speed
-
-speed_limit:                    ; eax = car, velocity at +A8, +AC, +B0 (16.16)
-    fild dword [eax+0xA8]
-    fmul st0, st0
-    fild dword [eax+0xAC]
-    fmul st0, st0
-    faddp st1, st0
-    fild dword [eax+0xB0]
-    fmul st0, st0
-    faddp st1, st0
-    fsqrt                       ; speed
-    fld dword [standstill]
-    fcomip st0, st1
-    jc .moving
-    fstp dword [previous]
-    ret
-.moving:                        ; limit = min(speed, previous + gain * accel, top speed)
-    fld dword [previous]
-    fld st1
-    fsub st0, st1
-    fmul dword [accel]
-    faddp st1, st0
-    fcomi st0, st1
-    jc .gain_ok
-    fstp st0
-    fld st0
-.gain_ok:
-    fld dword [top_speed]
-    fcomi st0, st1
-    jc .capped
-    fstp st0
-    jmp short .scale
-.capped:
-    fstp st1
-.scale:
-    fst dword [previous]
-    fdiv st0, st1
-%assign axis 0xA8
-%rep 3
-    fild dword [eax+axis]
-    fmul st0, st1
-    fistp dword [eax+axis]
-%assign axis axis+4
-%endrep
-    fstp st0
-    fld dword [to_ms]
-    fmulp st1, st0
-    fild dword [eax+0x2F0]      ; rpm, drives the tachometer and the engine sound
-    fdiv st0, st1
-    fld dword [sixth_low]
-    fcomip st0, st1
-    jnc .other_gear
-    fld dword [sixth_high]
-    fcomip st0, st1
-    jc .other_gear
-    fstp st0
-    fld dword [sixth_rpm]
-    fmulp st1, st0
-    fistp dword [eax+0x2F0]
-    jmp short .done
-.other_gear:
-    fstp st0
-    fstp st0
-.done:
-    ret
-
     at 0x487868
 detail_level:                   ; the M12's low-detail models are a Ferrari F50: always use level 0
     mov eax, [ebp+0x21C]
@@ -193,20 +117,6 @@ tombstone:                      ; opponent colour in eax, car at [ebx-0C]: Tombs
 .stock:
     mov ecx, 150
     jmp COLOUR_HOOK + 5
-
-gearbox:                        ; five speeds: the McLaren's box without its 4th gear
-    mov edx, [eax+0x2EC]
-    test edx, edx
-    jz .done
-    mov dword [edx+0x04], 7     ; slots: R, N, 1-5
-    mov dword [edx+0x17C], 815  ; ratios of 4th and 5th
-    mov dword [edx+0x180], 611
-    mov dword [edx+0x1BC], 539  ; torque
-    mov dword [edx+0x1C0], 404
-    mov dword [edx+0x19C], 702  ; shift points; a wrong 5th makes the box hunt
-    mov dword [edx+0x1A0], 936
-.done:
-    jmp speed_limit
 opp_len equ $ - $$
 
 ; ---------------------------------------------------------------- 0x4A83B4

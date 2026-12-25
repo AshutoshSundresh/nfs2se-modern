@@ -3,8 +3,9 @@
 
     python mods/m12-car/install_m12.py
 
-The model and textures come from carpacks/m12. Physics start as a copy of the McLaren F1's and the sound as a copy
-of the Italdesign Cala's, which also has a Lamborghini engine.
+The model and textures come from carpacks/m12. The engine, gearbox, weight and top speed are the real car's. Handling
+starts as a copy of the Ford GT90's, the closest stock car in weight. The sound is made from the Italdesign Cala's,
+which also has a Lamborghini engine. docs/physics.md describes the physics files.
 """
 import shutil
 import struct
@@ -20,36 +21,78 @@ from lib.paths import CARDATA, CARMODEL, CARPACKS, GAME  # noqa: E402
 
 PACK = CARPACKS / "m12"
 
-# Performance file (PM12.DAT), 89 numbers. The roster mod turns top speed and power into the car's actual limits.
-MASS = 1800                 # kg
-REDLINE = 6000              # rpm
-TOP_SPEED = 85              # m/s, about 190 mph
-TORQUE = ((0, 420), (8, 500), (16, 555), (24, 578), (28, 580), (32, 570), (36, 538), (40, 500))    # idle-redline, Nm
-HANDLING = (*range(11, 19), *range(62, 89))     # grip, steering and brakes, copied from the Lotus Esprit
+# The real car (supercars.net)
+MASS = 1633                 # kg
+REDLINE = 7600              # rpm
+TOP_SPEED = 85              # m/s, 190 mph. The game drops the fraction when it works out drag
+GEARS = (2.23, 1.47, 1.09, 0.85, 0.71)          # the real 5th is 0.66, too tall to get near the redline
+FINAL_DRIVE = 4.22
+TYRE = 0.3261               # rear tyre radius in m, 325/30ZR18
+WHEELBASE = 2.743           # m
+# (rpm, Nm). Published: 576 Nm at 5200 and 490 bhp at 6800. The rest is an estimate.
+TORQUE = ((0, 330), (1000, 380), (2000, 440), (3000, 495), (4000, 545), (5200, 576), (6000, 556), (6800, 513),
+          (7600, 452), (8200, 330), (10240, 80))
 
-# Base physics (m12.dat), relative to the McLaren
-GEAR_SPEEDS = 0.805
-POWER = 0.82
+# Tuned to the stock cars
+EFFICIENCY = (0.82, 0.72, 0.74, 0.80, 1.00)     # per gear, sets the acceleration
+GRIP = 2.8                  # sideways grip; the stock cars have 2.8 (heavy) to 3.6 (light)
+BRAKES = 9.5                # the stock cars have 9.5 to 14
 
 PLATE = ("e020", "e018", "v000")        # texture pieces that show the blank licence plate
 
 
-def base_physics(mclaren):
-    v = np.frombuffer(mclaren, "<u4").astype(float)
-    v[1] = REDLINE * 65536
-    v[2:8] *= GEAR_SPEEDS
-    curves = v[9:119]
-    curves[curves > 50 * 65536] *= POWER        # smaller values are coefficients
-    return np.round(v).astype("<u4").tobytes()
+def rpm_per_speed(gear):
+    """Engine rpm at 1 m/s."""
+    return gear * FINAL_DRIVE * 60 / (2 * np.pi * TYRE)
 
 
-def performance(mclaren, esprit):
-    v = np.frombuffer(mclaren, "<u4").copy()
-    v[0] = MASS * 65536
-    v[19:60] = np.round(np.interp(range(41), *zip(*TORQUE)) * 65536)
+def fixed(values):
+    return np.round(np.asarray(values, float) * 65536).astype("<i4")
+
+
+def performance(donor):
+    """The player's physics file (pm12.dat), 89 numbers."""
+    v = np.frombuffer(donor, "<i4").copy()
+    ratios = [rpm_per_speed(g) for g in GEARS]
+    v[0] = fixed(MASS)
+    v[1] = 2 + len(GEARS)                       # reverse and neutral count as gears
+    v[3:11] = fixed([-0.9 * ratios[0], 0, *ratios, 0])
+    v[13:18] = fixed(EFFICIENCY)
+    v[19:60] = fixed(np.interp(np.arange(41) * 256 + 128, *zip(*TORQUE)))       # one entry per 256 rpm
     v[60] = REDLINE
-    v[61] = TOP_SPEED * 65536
-    v[list(HANDLING)] = np.frombuffer(esprit, "<u4", 89)[list(HANDLING)]
+    v[61] = fixed(TOP_SPEED)
+    v[63] = fixed(BRAKES)
+    v[73] = fixed(WHEELBASE)
+    v[78] = fixed(GRIP)
+    return v.tobytes()
+
+
+def acceleration(physics, speed):
+    """m/s2 in the best gear at a speed in m/s, the way the game works it out."""
+    v = np.frombuffer(physics, "<i4") / 65536
+    redline = v[60] * 65536
+
+    def pull(gear, at):
+        rpm = v[3 + gear] * at
+        if rpm > redline:
+            return 0
+        force = v[19 + int(rpm) // 256] * v[3 + gear] * v[11 + gear] / (10 * v[0])
+        return min(force, 10 if gear == 2 else 8)
+    top = 1 + len(GEARS)
+    drag = pull(top, v[61]) * (speed / v[61]) ** 3
+    return max(pull(gear, speed) for gear in range(2, top + 1)) - drag
+
+
+def opponent(donor, physics):
+    """The computer-driven car's physics file (m12.dat), 131 numbers: speed per gear, and tables with an entry
+    per 2 m/s for acceleration and braking."""
+    v = np.frombuffer(donor, "<i4").copy()
+    v[1] = fixed(REDLINE)
+    speeds = [min(REDLINE / rpm_per_speed(g), TOP_SPEED) for g in GEARS]
+    v[2:9] = fixed([*speeds, 0, 0])
+    # the stock tables sit slightly below the player's car, and store m/s2 * 256
+    pull = [min(9.6, 0.94 * acceleration(physics, i * 2)) if i * 2 < TOP_SPEED else 0 for i in range(56)]
+    v[9:65] = fixed(np.maximum(pull, 0) * np.array(256.0))
     return v.tobytes()
 
 
@@ -106,13 +149,13 @@ def main():
     archive = CARDATA / "CARDATA.VIV"
     members = viv.read(archive)
     stock = {name.lower(): data for name, data in members}
+    physics = performance(stock["pgt90.dat"])
     viv.write(archive, viv.replace(members, {
         "m12.geo": (PACK / "M12.geo").read_bytes(),
-        "m12.dat": base_physics(stock["mcf1.dat"]),
-        "pm12.dat": stock["pmcf1.dat"]}))
-    tuned = performance((CARDATA / "PMCF1.DAT").read_bytes(), (CARDATA / "PESPR.DAT").read_bytes())
+        "m12.dat": opponent(stock["gt90.dat"], physics),
+        "pm12.dat": physics}))              # the game reads this one, not the loose copies
     for folder in (CARDATA, CARMODEL):
-        (folder / "PM12.DAT").write_bytes(tuned)
+        (folder / "PM12.DAT").write_bytes(physics)
         shutil.copyfile(folder / "PMCF1.DES", folder / "PM12.DES")
     shutil.copyfile(CARDATA / "PMCF1.QDA", CARDATA / "PM12.QDA")
 
