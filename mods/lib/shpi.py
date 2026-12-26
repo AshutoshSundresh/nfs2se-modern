@@ -159,7 +159,8 @@ def rgb565(im, x=0, y=0, keyed=False):
     return out + b"\0" * (-len(out) % 4)
 
 
-def indexed(im, x, y, dither=True):
+def indexed(im, x, y, dither=True, photo=False):
+    """photo: keep small areas of strong colour, such as lamps, instead of dithering them."""
     a = np.asarray(im.convert("RGBA"))
     alpha = a[..., 3]
     solid, soft = alpha >= 248, (alpha >= 6) & (alpha < 248)
@@ -167,8 +168,11 @@ def indexed(im, x, y, dither=True):
     ix = np.zeros(alpha.shape, np.uint8)
     # solid pixels: 207 colours, dithered or not; edges and shadows: 48 colour and alpha pairs
     fill = np.where(solid[..., None], a[..., :3], a[solid][:, :3].mean(0).astype(np.uint8)).astype(np.uint8)
-    base = Image.fromarray(fill).quantize(207, method=Image.Quantize.MEDIANCUT)
-    q = Image.fromarray(fill).quantize(palette=base, dither=3 * dither)
+    if photo:
+        base = Image.fromarray(fill).quantize(207, method=Image.Quantize.MAXCOVERAGE, kmeans=3)
+    else:
+        base = Image.fromarray(fill).quantize(207, method=Image.Quantize.MEDIANCUT)
+    q = Image.fromarray(fill).quantize(palette=base, dither=3 * (dither and not photo))
     pal = np.frombuffer(base.palette.palette, np.uint8).reshape(-1, 3)[:207]
     full[1:1 + len(pal), :3], full[1:1 + len(pal), 3] = pal, 255
     ix[solid] = np.minimum(np.asarray(q)[solid], len(pal) - 1) + 1

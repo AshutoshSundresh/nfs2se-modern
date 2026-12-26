@@ -59,7 +59,7 @@ def b_to_d(entry):
 
 def main():
     def card(name):
-        return shpi.indexed(Image.open(HERE / "art" / name), *CARD_AT)
+        return shpi.indexed(Image.open(HERE / "art" / name), *CARD_AT, photo=True)
 
     def badge(name, dither=True):
         im = Image.open(HERE / "art" / name)

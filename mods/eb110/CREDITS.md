@@ -3,6 +3,7 @@
 - Body textures (`assets/maps.npz`) and engine sound (`assets/engine.wav`): made from Ryuji Kainoh's Bugatti EB110 SS
   for Need for Speed: High Stakes (2001).
 - Horn (`assets/horn.wav`): from a Doug DeMuro video.
+- Menu card (`mods/menu/art/card_eb110.png`): photo source unknown.
 
 Showcase slides (`art/slides`), cropped to 640x480:
 
