@@ -1,9 +1,9 @@
 # Need For Speed II SE mods
 
-Adds three cars, a track and a set of fixes to Need For Speed II SE (1997):
+Adds three cars, two tracks and a set of fixes to Need For Speed II SE (1997):
 
 - **Vector M12**, **Bugatti EB110 SS** and **Bugatti EB 18/3 Chiron**, each with its own Showcase page
-- **Raceway**, a ninth track, with AI made for it
+- **Raceway** and **Dolphin Cove**, two more tracks, with AI made for them
 - **Class D**, opponents in the three bonus cars
 - 12-car grids, with traffic
 - more car colours, denser tyre smoke, a sharper renderer
@@ -32,7 +32,7 @@ bash _toolchain/build.sh        # builds the exe and applies the exe mods
 
 `setup.sh` tells you if a game file is missing. Close the game before running the other two.
 
-Play with `Need For Speed II SE/nfs2se-modern.exe`. The new cars and Raceway show up once the bonus cars and the bonus
+Play with `Need For Speed II SE/nfs2se-modern.exe`. The new cars and tracks show up once the bonus cars and the bonus
 track are unlocked.
 
 If the game is somewhere else, set `NFS2_DIR` to its folder.
@@ -48,5 +48,6 @@ If the game is somewhere else, set `NFS2_DIR` to its folder.
 
 ## Credits
 
-The exe is built on [NFSIISE](https://github.com/zaps166/NFSIISE) by zaps166. [Raceway](mods/new-track/raceway/CREDITS.md), the
-[EB110](mods/eb110/CREDITS.md) and the [Chiron](mods/eb183/CREDITS.md) have their own credits.
+The exe is built on [NFSIISE](https://github.com/zaps166/NFSIISE) by zaps166. [Raceway](mods/new-track/raceway/CREDITS.md),
+[Dolphin Cove](mods/new-track/dolphin-cove/CREDITS.md), the [EB110](mods/eb110/CREDITS.md) and the
+[Chiron](mods/eb183/CREDITS.md) have their own credits.

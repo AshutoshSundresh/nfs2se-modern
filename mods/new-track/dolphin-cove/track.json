@@ -1,0 +1,11 @@
+{
+  "name": "Dolphin Cove",
+  "number": 1,
+  "km": "5.0",
+  "miles": "3.1",
+  "level": "intermediate",
+  "traffic": ["BMW5", "BUG", "MIAT", "VWFB", "MERC", "VOLW", "QUAT", "VANA"],
+  "backward_start": true,
+  "files": "dolp",
+  "badge": "dlf"
+}

@@ -16,7 +16,7 @@ that mod, so it also removes the ones applied after it.
 | `crashfix` | Fixes a rare crash while a race loads |
 | `fullgrid-traffic` | Lets you turn traffic on in full grid races |
 | `bigger-grid` | Full grids of 12 cars, with 16 MB of texture memory |
-| `new-track` | Adds Raceway as track 9 |
+| `new-track` | Adds Raceway (track 9) and Dolphin Cove (track 1), with exact walls and a traffic list for tracks that have them |
 
 Two are part of the source instead:
 
@@ -34,7 +34,7 @@ Two are part of the source instead:
 | `eb183/install_eb183.py` | The Chiron's model, textures, physics, engine sound and horn |
 | `eb183/install_showcase.py` | Its Showcase pictures, video and narration |
 | `menu/install_menu.py` | Menu cards, badges and names for the three cars and Class D |
-| `new-track/install_track.py` | Raceway's files, pictures and records |
+| `new-track/install_track.py` | The added tracks' files, pictures and records |
 
 ## Optional
 
@@ -51,6 +51,7 @@ Run these yourself, with `apply`, `revert` or `status`.
 |---|---|
 | `lib/shpi.py` | Lists or extracts the images in a `.QFS` or `.FSH` file |
 | `new-track/build_track_art.py` | Makes a track's pictures from four images |
+| `new-track/make_start_camera.py` | Makes a track's camera flight to the grid |
 | `new-track/gen_ai_speeds.py` | Makes a track's AI speeds from the shape of its road |
 | `m12-car/dct_encode.py` | Encodes a video for the Showcase (needs `pip install imageio-ffmpeg`) |
 

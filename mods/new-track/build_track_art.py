@@ -125,7 +125,7 @@ def make_location(back, lettering_mask):
     m.paste(word, (6, 6))
     x = LOCATION_RIGHT - m.width
     strip = back.crop((x, LOCATION_TOP, x + m.width, LOCATION_TOP + LOCATION_H))
-    lit = Image.fromarray(np.clip(np.asarray(strip).astype(float) + (52, 50, 28), 0, 255).astype(np.uint8))
+    lit = Image.fromarray(np.clip(np.asarray(strip).astype(float) + (68, 66, 50), 0, 255).astype(np.uint8))
     return Image.composite(lit, strip, m), x
 
 

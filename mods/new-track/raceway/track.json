@@ -1,6 +1,10 @@
 {
   "name": "Raceway",
+  "number": 9,
   "km": "3.8",
   "miles": "2.4",
-  "traffic": false
+  "level": "advanced",
+  "traffic": false,
+  "files": "race",
+  "badge": "rwy"
 }

@@ -1,5 +1,6 @@
 """Read and patch a 32-bit PE exe, plus the apply/revert/status command line the exe mods share."""
 import argparse
+import os
 import re
 import shutil
 import struct
@@ -131,6 +132,25 @@ def assemble(source, **defines):
         subprocess.run([str(nasm), "-f", "bin", *(f"-D{k}={v}" for k, v in defines.items()), "-o", str(out), str(source)],
                        check=True)
         return out.read_bytes()
+
+
+def compile_c(source, va, exe):
+    """Compile one C file to run at `va`, calling the functions already in the exe. Returns the bytes and each symbol's address."""
+    bin_dir = ROOT / "_toolchain/mingw32/bin"
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+
+    def tool(name, *args):
+        return subprocess.run([str(bin_dir / f"{name}.exe"), *map(str, args)], check=True, env=env, capture_output=True, text=True).stdout
+    with tempfile.TemporaryDirectory() as t:
+        obj, linked, out, script = (Path(t) / n for n in ("a.o", "a.exe", "a.bin", "a.ld"))
+        tool("gcc", "-Wall", "-Werror", "-m32", "-std=gnu99", "-O2", "-mno-sse", "-mno-mmx", "-ffreestanding", "-fno-math-errno",
+             "-fno-asynchronous-unwind-tables", "-fno-ident", "-c", source, "-o", obj)
+        needed = [l.split()[-1] for l in tool("nm", "-u", obj).splitlines() if l.strip()]
+        script.write_text("SECTIONS { .text %#x : { *(.text*) *(.rdata*) *(.data*) *(.bss*) *(COMMON) . = ALIGN(16); BYTE(0) } }" % va)
+        tool("ld", "-T", script, *(f"--defsym={n}={symbol(exe, n.removeprefix('_')):#x}" for n in needed), "--image-base=0", "-o", linked, obj)
+        tool("objcopy", "-O", "binary", "-j", ".text", linked, out)
+        names = {l.split()[2].removeprefix("_"): int(l.split()[0], 16) for l in tool("nm", linked).splitlines() if len(l.split()) == 3}
+        return out.read_bytes(), names
 
 
 def symbol(exe, name):
