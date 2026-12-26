@@ -1,8 +1,8 @@
 # Need For Speed II SE mods
 
-Adds two cars, a track and a set of fixes to Need For Speed II SE (1997):
+Adds three cars, a track and a set of fixes to Need For Speed II SE (1997):
 
-- **Vector M12** and **Bugatti EB110 SS**, a 16th and 17th car, each with its own Showcase page
+- **Vector M12**, **Bugatti EB110 SS** and **Bugatti EB 18/3 Chiron**, each with its own Showcase page
 - **Raceway**, a ninth track, with AI made for it
 - **Class D**, opponents in the three bonus cars
 - 12-car grids, with traffic
@@ -42,11 +42,11 @@ If the game is somewhere else, set `NFS2_DIR` to its folder.
 - **Leave a mod out:** remove it from the list at the end of `_toolchain/build.sh` and build again. `showcase`
   needs `roster`, and `new-track` needs `fullgrid-traffic`.
 - **Change a picture:** replace the PNG in the mod's `art/` folder and run `install_data.py` again.
-- **Change how a new car drives:** edit the numbers at the top of `mods/m12-car/install_m12.py` or
-  `mods/eb110/install_eb110.py`, then run both commands again.
+- **Change how a new car drives:** edit the numbers at the top of `mods/m12-car/install_m12.py`,
+  `mods/eb110/install_eb110.py` or `mods/eb183/install_eb183.py`, then run both commands again.
 - **Add your own:** see [docs/new-car.md](docs/new-car.md) and [docs/new-track.md](docs/new-track.md).
 
 ## Credits
 
-The exe is built on [NFSIISE](https://github.com/zaps166/NFSIISE) by zaps166. [Raceway](mods/new-track/raceway/CREDITS.md) and the
-[EB110](mods/eb110/CREDITS.md) have their own credits.
+The exe is built on [NFSIISE](https://github.com/zaps166/NFSIISE) by zaps166. [Raceway](mods/new-track/raceway/CREDITS.md), the
+[EB110](mods/eb110/CREDITS.md) and the [Chiron](mods/eb183/CREDITS.md) have their own credits.

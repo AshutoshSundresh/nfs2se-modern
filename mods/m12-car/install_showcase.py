@@ -90,8 +90,9 @@ def install(car, code, video, art):
     replace_images(ART / "MAC.QFS", ART / f"{code}.QFS", {
         **{name: f"showcase/{name}.png" for name in ("back", *DETAILS)},
         **{name: "showcase/badge.png" for name in ("car6", "car7", "cpg6", "cpg7")}}, art)
-    replace_images(ART / "HISMAC.QFS", ART / f"HIS{code}.QFS", {
-        name: f"history/{name}.png" for name in ("back", "engl", "fren", "germ", "itly", "span", "swed")}, art)
+    if (art / "history").exists():      # a car can share another car's history page
+        replace_images(ART / "HISMAC.QFS", ART / f"HIS{code}.QFS", {
+            name: f"history/{name}.png" for name in ("back", "engl", "fren", "germ", "itly", "span", "swed")}, art)
     for i in range(1, 9):
         n = i if i > 1 else ""
         slide = next((art / "slides").glob(f"{i}.*"))

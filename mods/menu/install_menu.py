@@ -4,9 +4,10 @@
     python mods/menu/install_menu.py
 
 To change a picture, replace the PNG in art/ and run it again.
-  MAIN.QFS   carg, carh, clsd   preview cards: M12, EB110, Class D
+  MAIN.QFS   carg, carh, cari, clsd   preview cards: M12, EB110, Chiron, Class D
              vec5, vecd   Vector badge, bright and dimmed
              eb15, eb1d   EB110 badge
+             eb25, eb2d   Chiron badge
              D5, Dd       Class D badge, made from the game's Class B badge
   text.eng   the names
 """
@@ -25,6 +26,7 @@ from lib.paths import ART, GAME  # noqa: E402
 CARD_AT = (196, 316)
 BADGE_CENTRE = (548, 67)
 NAMES = ((111, "Vector M12"), (112, "Bugatti EB110 SS"), (346, "class D"))      # 96 + car number
+ADDED = ("Bugatti Chiron 18/3",)     # cars from 17 on: text 113 and up are other menu texts. roster/patch_roster.py finds them
 
 # The letter's opening in the B badge
 HOLE = 255
@@ -59,16 +61,18 @@ def main():
     def card(name):
         return shpi.indexed(Image.open(HERE / "art" / name), *CARD_AT)
 
-    def badge(name):
+    def badge(name, dither=True):
         im = Image.open(HERE / "art" / name)
-        return shpi.indexed(im, BADGE_CENTRE[0] - im.width // 2, BADGE_CENTRE[1] - im.height // 2)
+        return shpi.indexed(im, BADGE_CENTRE[0] - im.width // 2, BADGE_CENTRE[1] - im.height // 2, dither)
 
     parts, tag = shpi.segments(ART / "MAIN.QFS")
     stock = {names[0]: data for names, data in parts}
     shpi.write(ART / "MAIN.QFS", shpi.replace(parts, {
-        b"carg": card("card_m12.png"), b"carh": card("card_eb110.png"), b"clsd": card("card_class_d.png"),
+        b"carg": card("card_m12.png"), b"carh": card("card_eb110.png"), b"cari": card("card_chiron.png"),
+        b"clsd": card("card_class_d.png"),
         b"vec5": badge("vector_badge.png"), b"vecd": badge("vector_badge_dim.png"),
         b"eb15": badge("eb110_badge.png"), b"eb1d": badge("eb110_badge_dim.png"),
+        b"eb25": badge("chiron_badge.png", False), b"eb2d": badge("chiron_badge_dim.png", False),
         b"D5  ": b_to_d(stock[b"B5  "]), b"Dd  ": b_to_d(stock[b"Bd  "])}), tag)
 
     for name in ("text.eng", "mix/text.eng"):
@@ -77,6 +81,8 @@ def main():
             data = path.read_bytes()
             for number, string in NAMES:
                 data = text.put(data, number, string)
+            for string in ADDED if name == "text.eng" else ():
+                data = text.append(data, string, NAMES[1][0])
             path.write_bytes(data)
     print("menu art and names installed")
 

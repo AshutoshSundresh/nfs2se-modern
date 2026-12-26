@@ -1,18 +1,25 @@
 /* Data for the mods in mods/. The patch scripts find these by name in the linker map. */
 
+/* Room in .text for some of the code in mods/roster/caves.asm. */
+__asm__(".text\n.globl _g_code_room\n_g_code_room: .space 384\n");
+
 /* Menu settings moved out of the way of the added cars' colours, two per car (mods/roster). */
 unsigned char g_menu_flags[8] = {0};
 
 /* Tables for the added cars, filled in by mods/roster. */
 const unsigned char g_roster_data[1024] = {0};
 
+/* Memory blocks of ten body part positions each, about one block per car in full detail. The first entry is unused;
+   the game's own table has room for 16 (mods/roster). */
+unsigned int g_part_blocks[41] = {0};
+
 /* Minimap dot colours, filled in by the game at the start of a race. One per palette entry. */
-unsigned int mclaren_color_table[156] = {0};
+unsigned int mclaren_color_table[161] = {0};
 
 /* Car colours: hue, saturation, value (0-255) and a fourth value the game keeps with them.
  * 0-88 are the stock palette with a few changes. Then McLaren F1 (89-123), Ferrari F355 (124-143),
- * Vector M12 (144-149) and Bugatti EB110 (150-155). mods/mclaren-colors sets which entries each car uses. */
-const int mclaren_ext_palette[156*4] = {
+ * Vector M12 (144-151), Bugatti EB110 (152-159) and Chiron 18/3 (160). mods/mclaren-colors sets which entries each car uses. */
+const int mclaren_ext_palette[161*4] = {
      0,   0, 210,  80,  /*   0 stock 0 */
      0,   0,  60, 110,  /*   1 stock 1 */
    254, 215, 249,  96,  /*   2 stock 2 */
@@ -157,16 +164,21 @@ const int mclaren_ext_palette[156*4] = {
    171, 123,  83,  80,  /* 141 F355 Blu Le Mans #2C2B53 */
    129, 133,  67,  80,  /* 142 F355 Verde Mugello #204243 */
    142,  72, 176,  80,  /* 143 F355 Blu Chiaro Metallico #7E9FB0 */
-   199, 119,  62,  80,  /* 144 Vector M12 Deep Plum Purple #35213E */
-   170,  23,  22,  80,  /* 145 Vector M12 Gloss Black #141416 */
-    34, 190, 232,  80,  /* 146 Vector M12 Bright Yellow #E8C43B */
-   253, 235, 213,  80,  /* 147 Vector M12 Bright Red #D5111C */
-   132, 255, 148,  80,  /* 148 Vector M12 Metallic Teal #008594 */
-    32,   9, 231,  80,  /* 149 Vector M12 White #E7E5DF */
-   159, 241, 219,  80,  /* 150 Bugatti EB110 French Racing Blue #0C44DB */
-   149,  11, 188,  80,  /* 151 Bugatti EB110 Silver #B4B8BC */
-   170,  23,  22,  80,  /* 152 Bugatti EB110 Black #141416 */
-    32, 223, 242,  80,  /* 153 Bugatti EB110 Yellow #F2C01E */
-   253, 229, 200,  80,  /* 154 Bugatti EB110 Red #C8141C */
-    42,   3, 233,  80,  /* 155 Bugatti EB110 White #E9E9E6 */
+   129, 253, 167,  80,  /* 144 Vector M12 Metallic Teal #019FA7 */
+   251, 244, 229,  80,  /* 145 Vector M12 Racing Red #E50920 */
+    36, 232, 255,  80,  /* 146 Vector M12 Competition Yellow #FFDC16 */
+   199, 114,  66,  80,  /* 147 Vector M12 Deep Purple Metallic #392442 */
+   153,  16, 203,  80,  /* 148 Vector M12 Titanium Silver #BEC3CB */
+   168,  27,  25,  80,  /* 149 Vector M12 Jet Black #161619 */
+    18, 204, 245,  80,  /* 150 Vector M12 Tangerine Orange #F58332 */
+    61,   2, 241,  80,  /* 151 Vector M12 Arctic White #F0F1EF */
+   146, 255, 237,  80,  /* 152 Bugatti EB110 Bugatti Blue #0084ED */
+    38, 204, 251,  80,  /* 153 Bugatti EB110 Bugatti Yellow #FBE632 */
+   163,   8, 200,  80,  /* 154 Bugatti EB110 Silver #C2C3C8 */
+    42,   2, 242,  80,  /* 155 Bugatti EB110 Monaco White #F2F2F0 */
+   170,  23,  22,  80,  /* 156 Bugatti EB110 Black #141416 */
+   121, 171,  70,  80,  /* 157 Bugatti EB110 Dark Green #17463F */
+   247, 226, 141,  80,  /* 158 Bugatti EB110 Dark Red #8D1028 */
+   156,  37,  83,  80,  /* 159 Bugatti EB110 Gunmetal Grey #474B53 */
+   154, 204, 174,  80,  /* 160 Bugatti Chiron 18/3 Racing Blue Metallic #2356AE */
 };

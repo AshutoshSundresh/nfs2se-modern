@@ -1,5 +1,8 @@
 """Cut the panels' textures from flat views of a reference model (maps.npz), in the game's palette."""
+import model
 import numpy as np
+from scipy import ndimage
+
 R, FINE = 2, 6                                 # map pixels per unit, samples per texel
 VIEWS = {"side": (2, 1, -600, 300), "top": (0, 2, -10, 600), "front": (0, 1, -10, 300), "rear": (0, 1, -10, 300)}
 
@@ -40,7 +43,7 @@ def to_palette(rgb, paint, palette):
 def panels(faces, maps, palette):
     out = {}
     for name, p in faces.items():
-        if name in ("body", "blac", "dark", "stee", "shad", "wing", "mirr", "exha") or name[:2] == "gl" and name not in ("gl02", "gl03"):
+        if name in ("body", "blac", "dark", "stee", "shad", "wing", "exha") or name[:2] == "gl" and name not in ("gl02", "gl03"):
             continue
         n = 32
         view = view_of(name, p)
@@ -59,11 +62,20 @@ def panels(faces, maps, palette):
             rgb *= np.linspace(.9, .2, n)[:, None, None]
         rgb[paint] = np.stack([g * 0, np.maximum(g, 132), g * 0], -1)[paint]
         out[name] = to_palette(rgb, paint, palette)
-        if name in ("l000", "l001"):
-            lit = rgb.copy()
+        if view == "rear":
             red = ~paint & (rgb[..., 0] > 1.7 * rgb[..., 2]) & (rgb[..., 0] > 60)
-            lit[red] = lit[red] * .45 + (150, 25, 15)
-            out["l1" + name[2:]] = to_palette(lit, paint, palette)
+            wide = red.sum(1)
+            red[wide < ndimage.maximum_filter1d(wide, 5) / 2] = False           # the gap between two blocks
+            blocks, count = ndimage.label(red)
+            for block in range(1, count + 1):
+                if np.ptp(np.nonzero(blocks == block), 1).min() > 1:
+                    red |= model.outline(blocks == block)
+            fringe = ~paint & ~red & (rgb[..., 0] > 1.15 * rgb[..., 2])         # pinkish pixels round a light
+            rgb[fringe] = rgb[fringe][:, 1:].mean(-1, keepdims=True)
+            off, lit = model.lamp(rgb, red)
+            out[name] = to_palette(off, paint, palette)
+            if name in ("l000", "l001"):
+                out["l1" + name[2:]] = to_palette(lit, paint, palette)
 
     def flat(rgb, n=8, paint=False):
         return to_palette(np.full((n, n, 3), rgb, float), np.full((n, n), paint), palette)
@@ -78,10 +90,6 @@ def panels(faces, maps, palette):
     lip = 120 + 70 * np.clip(-y / 15.5, -.6, 1)
     out["exha"] = to_palette(np.where(d > 1, 8, np.where(d > .84, lip, 8 + 34 * np.clip(y / 15.5, 0, 1)))[..., None] * np.ones(3),
                              np.zeros((32, 32), bool), palette)
-    m = np.full((16, 16, 3), 70.) + np.linspace(60, 0, 16)[:, None, None]
-    edge = np.zeros((16, 16), bool); edge[[0, -1]] = edge[:, [0, -1]] = True
-    m[edge] = (0, 200, 0)
-    out["mirr"] = to_palette(m, edge, palette)
     # glass: grey at the top to black at the bottom, like the other cars'. All grey looks foggy under the reflections
     for name in ("gl00", "gl01", "gl04"):
         q = points(faces[name], 32)

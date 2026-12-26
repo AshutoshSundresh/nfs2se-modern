@@ -39,8 +39,10 @@ def put(data, number, string):
 
 
 def append(data, string, like):
-    """Add a record at the end, with the screen position of record `like`."""
+    """Add a record at the end, with the screen position of record `like`, unless the text is there already."""
     offsets = _offsets(data)
+    if any(get(data, number) == string for number in range(len(offsets))):
+        return data
     table = bytearray(data[:len(offsets) * 12] + data[like * 12:like * 12 + 12])
     for i, at in enumerate(offsets):
         struct.pack_into("<I", table, i * 12 + 8, at + 12)

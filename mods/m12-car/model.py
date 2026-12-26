@@ -7,9 +7,9 @@ bottom right, top right, top left.
 The game resizes every texture to a square: its width rounded down to 2, 4, 8, 16 or 32, whatever its height. A
 face that can be seen from both sides still needs its points anticlockwise from outside, or it is lit from below.
 
-In high car detail the game leaves out the reflections of any part with more than 125 points or 65 faces, and all
-cars share room for 5000 points. share_points() keeps the count down. Reflections are smoothed between points less than
-12 units apart, in any part but 2 (underside), 9 (wing) and 10.
+In high car detail NFSIISE-source/src/smooth.c works out the added cars' reflections. It leaves out any part with more
+than 125 points or 75 faces, and all cars share room for 5000 points. share_points() keeps the count down. Reflections
+are smooth where faces meet, except across a crease, where each side needs its own points.
 
 A LAMP face has two textures: l000 is followed by l100, which shows when the brakes are on. A car can have four such
 faces, counting both sides; a fifth crashes the game.
@@ -18,8 +18,15 @@ import struct
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
+from scipy.spatial import ConvexHull
 
 HEADER, PART = 0x8C, 0x34
+CREASE = 0.88                   # as in roster/patch_roster.py
+# The Ford GT90's tail light colours, dark to bright, and a few shades between them.
+LAMP_OFF = (90, 1, 0), (110, 1, 0), (126, 1, 0), (148, 4, 2)
+LAMP_ON = (201, 4, 3), (252, 2, 0), (254, 20, 0), (255, 45, 0), (255, 66, 0), (255, 97, 0)
+SPARE = 91, 105, 114, 116, 118, 172, 178, 222, 233, 246         # palette entries almost equal to another one
 TRIANGLE, QUAD, MIRRORED, BOTH_SIDES, LAMP = 1, 2, 4, 16, 64
 
 # The right side of the car: where the pack has a point, and where it belongs. New positions are measured from the
@@ -101,13 +108,40 @@ def add(part, corners, name, flags=0):
         f.append((shape | flags | (MIRRORED if side < 0 else 0), tuple(points), name))
 
 
-def share_points(part):
-    """Use one point where several faces meet, and drop unused points."""
+def share_points(part, crease):
+    """Use one point where several faces meet, but one for each side of a crease, and drop unused points.
+
+    crease: cosine of the angle between two faces from which they count as separate surfaces.
+    """
     _, v, f = part
-    kept = {}
-    f[:] = [(flags, tuple(kept.setdefault(tuple(np.round(v[i])), len(kept)) for i in points), name)
-            for flags, points, name in f]
-    v[:] = [list(p) for p in kept]
+    kept, sides = [], {}            # sides: for each place, the points there and the sum of their faces' directions
+    for n, (flags, points, name) in enumerate(f):
+        a, b, c, d = (np.array(v[i], float) for i in (*points, points[-1])[:4])
+        out = np.cross(c - a, d - b) if flags & QUAD else np.cross(b - a, c - a)
+        out *= (-1 if flags & MIRRORED else 1) / (np.linalg.norm(out) or 1)
+        ids = []
+        for i in points:
+            place = tuple(np.round(v[i]))
+            there = sides.setdefault(place, [])
+            point = next((p for p in there if p[1] @ out >= crease * np.linalg.norm(p[1])), None)
+            if point is None:
+                point = [len(kept), np.zeros(3)]
+                there.append(point)
+                kept.append(list(place))
+            if point[0] not in ids:
+                point[1] = point[1] + out
+            ids.append(point[0])
+        f[n] = flags, tuple(ids), name
+    v[:] = kept
+
+
+def move_faces(source, target, names):
+    """Move the faces with these textures to another part, to keep a part under its limit of points."""
+    (_, v, f), (_, points, faces) = source, target
+    for flags, ids, name in [x for x in f if x[2] in names]:
+        faces.append((flags, tuple(len(points) + i for i in ids), name))
+    points += [list(p) for p in v]
+    f[:] = [x for x in f if x[2] not in names]
 
 
 def side(part, name):
@@ -205,18 +239,6 @@ def rebuild(parts):
 
     tail(parts)
 
-    # door mirrors: a housing that narrows to the front, with glass at the back
-    root, tip = (238, 212), (284, 206)
-    back = [place(p) for p in ((root[0], 198, 180), (tip[0], 193, 178), (tip[0], 215, 178), (root[0], 218, 180))]
-    front = [place(p) for p in ((root[0], 202, 236), (268, 199, 222), (268, 209, 222), (root[0], 212, 236))]
-    mirror = parts[7]
-    for corners, name in (((back[1], back[0], back[3], back[2]), "h041"),
-                          ((front[0], front[1], front[2], front[3]), "h040"),
-                          ((front[3], front[2], back[2], back[3]), "h040"),
-                          ((front[1], back[1], back[2], front[2]), "h040"),
-                          ((back[0], back[1], front[1], front[0]), "h040")):
-        add(mirror, corners, name)
-
 
 def tail(parts):
     """Rear face: lamps and a plate panel set into it, a skirt under the bumper, and a box for the exhausts."""
@@ -305,8 +327,9 @@ def model(data):
     header, parts = read(data)
     move(parts)
     rebuild(parts)
+    move_faces(parts[2], parts[11], ("b031",))  # both parts have the same origin
     for part in parts[1:12]:                    # not part 0: it has points for the inside of the wing's side plates
-        share_points(part)
+        share_points(part, CREASE)
     return write(header, parts)
 
 
@@ -322,6 +345,68 @@ def square(px, size, palette):
 def palette_of(parts):
     data = next(data for names, data in parts if names[0] == b"0000")
     return np.frombuffer(data, np.uint8, 1024, 16).reshape(256, 4)[:, 2::-1]
+
+
+def add_lamp_colours(parts):
+    """Put the tail light colours in the car pack's palette."""
+    out = []
+    for names, data in parts:
+        if names[0] == b"0000":
+            data = bytearray(data)
+            for entry, colour in zip(SPARE, LAMP_OFF + LAMP_ON):
+                data[16 + entry * 4:19 + entry * 4] = bytes(colour[::-1])
+            data = bytes(data)
+        out.append((names, data))
+    return out
+
+
+def outline(mask):
+    """Fill the smallest convex shape around a mask."""
+    y, x = np.nonzero(mask)
+    edges = ConvexHull(np.column_stack([x, y])).equations[..., None, None]
+    y, x = np.mgrid[:mask.shape[0], :mask.shape[1]]
+    return (edges[:, 0] * x + edges[:, 1] * y + edges[:, 2] < 1e-6).all(0)
+
+
+def lamp(rgb, red):
+    """A tail light with the brakes off and on. red: which pixels light up.
+
+    Its own detail and the distance to its edge decide how bright each pixel is."""
+    off, on = rgb.astype(float), rgb.astype(float)
+    if red.any():
+        light = rgb.astype(float).max(-1)
+        low, high = np.percentile(light[red], (5, 95))
+        detail = np.clip((light - low) / max(high - low, 40), 0, 1)
+        edge = ndimage.distance_transform_edt(red)
+        tone = (detail + np.clip((edge - 1) / max(edge.max() - 1, 1), 0, 1))[red] / 2
+        for picture, colours in (off, LAMP_OFF), (on, LAMP_ON):
+            at = tone * (len(colours) - 1)
+            picture[red] = np.stack([np.interp(at, range(len(colours)), c) for c in zip(*colours)], -1)
+    return off, on
+
+
+def wheels(source, spokes, palette):
+    """A wheel from the side, standing still and turning, from a square picture of it.
+
+    The game shows m000 up to 1 km/h and when the wheel locks up. Up to 72 km/h it swaps between m100 and m200, so
+    those are equally blurred and half a spoke apart. Above that it shows m300, where the spokes run together.
+    """
+    colours = palette.astype(int)
+    usable = np.flatnonzero(~((colours[:, 1] > colours[:, 0] + 8) & (colours[:, 1] > colours[:, 2] + 8)))
+    usable = usable[usable != 255]              # 255 is see-through
+    spoke = 360 / spokes
+    out = {}
+    for name, size, turn, blur in (("m000", 84, 0, 0), ("m100", 80, 0, 0.45), ("m200", 80, 0.5, 0.45),
+                                   ("m300", 76, 0, 1)):
+        angles = (turn + blur * np.linspace(-0.5, 0.5, 61 if blur else 1)) * spoke
+        turned = [np.asarray(source.rotate(a, Image.BICUBIC), float) for a in angles]
+        px = Image.fromarray(np.mean(turned, 0).astype(np.uint8)[..., :3]).resize((size, size), Image.LANCZOS)
+        rgb = np.asarray(px).astype(int)
+        ids = usable[((rgb[:, :, None] - colours[usable]) ** 2).sum(-1).argmin(-1)]
+        y, x = np.mgrid[:size, :size] - (size - 1) / 2
+        ids[np.hypot(x, y) > size / 2] = 255
+        out[name] = ids.astype(np.uint8)
+    return out
 
 
 def textures(parts, drawn):
@@ -344,11 +429,9 @@ def textures(parts, drawn):
         return art[name][:, :at], art[name][:, at:]
     window0, window1 = across("b021", .5)
     glass0, glass1 = across("b022", .64)
-    glass = np.full((16, 16), black)
-    glass[[0, -1]] = glass[:, [0, -1]] = colour
     new = {
         "b023": (window0, 32), "b024": (window1, 32), "b025": (glass0, 32),
-        "b026": (glass1, 32), "b031": (np.full((8, 8), colour), 8), "h040": (np.full((8, 8), colour), 8), "h041": (glass, 16),
+        "b026": (glass1, 32), "b031": (np.full((8, 8), colour), 8),
         "e021": (np.full((8, 8), shadow), 8), "e022": (np.full((8, 8), black), 8),
     }
     new = {name: square(px, size, palette) for name, (px, size) in new.items()} | drawn

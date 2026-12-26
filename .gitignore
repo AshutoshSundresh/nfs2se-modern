@@ -6,6 +6,7 @@
 !/NFSIISE-source/src/
 /NFSIISE-source/src/*
 !/NFSIISE-source/src/mod_data.c
+!/NFSIISE-source/src/smooth.c
 !/NFSIISE-source/src/Asm/
 /NFSIISE-source/src/Asm/*
 !/NFSIISE-source/src/Asm/NFS2SE.asm

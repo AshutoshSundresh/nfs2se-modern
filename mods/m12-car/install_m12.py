@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 from scipy import ndimage, signal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -147,6 +148,16 @@ def engine_sound(bank, pitch=0.72, drive=3.2, mix=0.72, bias=0.20, low=0.35):
     return bank[:head] + data + bank[head + len(data):]
 
 
+def turning_wheels(parts):
+    """The wheel when it turns, made from the pack's picture of it standing still."""
+    palette = model.palette_of(parts)
+    data = next(data for names, data in parts if names[0] == b"m000")
+    w, h = struct.unpack_from("<2H", data, 4)
+    still = Image.fromarray(palette[np.frombuffer(data, np.uint8, w * h, 16).reshape(h, w)])
+    drawn = model.wheels(still.resize((336, 336), Image.BICUBIC), 3, palette)
+    return {name: px for name, px in drawn.items() if name != "m000"}
+
+
 def main():
     archive = CARDATA / "CARDATA.VIV"
     members = viv.read(archive)
@@ -165,7 +176,9 @@ def main():
     for name in ("M12.QFS", "M12A.QFS"):
         (CARMODEL / name).write_bytes(remove_plate((PACK / "M12.qfs").read_bytes()))
         parts, tag = shpi.segments(CARMODEL / name)
-        shpi.write(CARMODEL / name, model.textures(parts, paint.panels(geo, model.palette_of(parts))), tag)
+        parts = model.add_lamp_colours(parts)
+        drawn = paint.panels(geo, model.palette_of(parts)) | turning_wheels(parts)
+        shpi.write(CARMODEL / name, model.textures(parts, drawn), tag)
 
     sounds = GAME / "GAMEDATA/AUDIO/SFX/PC"
     for source, name in (("SIDCALA.BNK", "sM12.bnk"), ("OIDCALA.BNK", "oM12.bnk")):

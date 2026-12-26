@@ -230,23 +230,18 @@ def build(base):
         face(9, ((x, 200, z0), (x, 200, z1), (x, y1, z1), (x, y0, z0)), "body", out=(x - 136, 0, 0))
     for y, z, out in ((y0, z0, (0, 0, 1)), (y1, z1, back)):
         face(9, ((134, 200, z), (139, 200, z), (139, y, z), (134, y, z)), "body", out=out)
-    # mirrors
-    b0, b1, b2, b3 = (206, 212, 104), (242, 210, 102), (242, 233, 102), (206, 236, 104)
-    f0, f1, f2, f3 = (210, 215, 136), (234, 214, 130), (234, 230, 130), (210, 233, 136)
-    for q, nm in (((b0, b1, b2, b3), "mirr"), ((f0, f1, f2, f3), "body"), ((f3, f2, b2, b3), "body"),
-                  ((f1, b1, b2, f2), "body"), ((b0, b1, f1, f0), "body"), ((b0, f0, f3, b3), "body")):
-        face(7, q, nm, out=np.mean(q, 0) - (223, 223, 118))
-    face(7, ((205, 194, 152), (205, 195, 136), (214, 217, 124), (214, 220, 134)), "body", M.BOTH_SIDES, (1, 0, 0))
 
     for part, to in ALWAYS_SHOWN.items():
         (_, v, f), (_, points, added) = parts[part], parts[to]
         added += [(flags, tuple(len(points) + i for i in ids), name) for flags, ids, name in f]
         points += v
         v.clear(), f.clear()
+    for i in (8, 10):
+        M.move_faces(parts[i], parts[11], ("dark", "blac"))
     for i in range(12):
         parts[i][0][:] = list(head)
         parts[i][0][:3] = [0, int(143.4 * 256), 0]
-        M.share_points(parts[i])
+        M.share_points(parts[i], 0.7)          # as in roster/patch_roster.py
     # wheels: 245/40ZR18 and 325/30ZR18
     for i, axle, size, face_x, width in ((12, FRONT, TYRE_F, 229, 62), (16, REAR, TYRE_R, 250, 82)):
         for k, (h, v, _) in enumerate(parts[i:i + 4]):

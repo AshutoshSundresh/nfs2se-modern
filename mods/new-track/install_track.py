@@ -131,9 +131,7 @@ def main():
     install_art(TRACK / "art")
     install_records()
     names = GAME / "text.eng"
-    data = names.read_bytes()
-    if text.get(data, -1) != INFO["name"]:
-        names.write_bytes(text.append(data, INFO["name"], LAST_TRACK_NAME))
+    names.write_bytes(text.append(names.read_bytes(), INFO["name"], LAST_TRACK_NAME))
     print(f"{INFO['name']}: files installed")
 
 

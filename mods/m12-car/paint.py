@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 import model
 
@@ -69,8 +70,10 @@ def panels(geo, palette):
             rgb = (fine * weight).sum(2) / weight.sum(2)
             looks = {name: rgb}
             if name[0] == "l":                      # the same lamp with the brakes on
-                lit = (rgb[..., :1] > 1.6 * rgb[..., 2:]) & (rgb[..., :1] > 45)
-                looks["l1" + name[2:]] = np.where(lit, rgb * .5 + (150, 12, 10), rgb)
+                lit = (rgb[..., 0] > 1.6 * rgb[..., 2]) & (rgb[..., 0] > 45)
+                lit = ndimage.median_filter(lit, 3)
+                lit[lit.sum(1) < lit.sum(1).max() / 2] = False
+                looks[name], looks["l1" + name[2:]] = model.lamp(rgb, model.outline(lit))
             for look, colours in looks.items():
                 distance = ((colours[:, :, None] - palette[usable]) ** 2).sum(-1)
                 distance += 1e6 * (mostly[..., None] & greenish[usable])

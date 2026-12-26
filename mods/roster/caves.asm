@@ -13,9 +13,10 @@ section head align=1
     dd class_d,    badge_len
     dd emblem,     emblem_len
     dd shine_style, shine_len
+    dd parked,     parked_len
     dd null_guard, player_sound, opponent_sound, split_sound1, split_sound2, detail_level, card, car_name, wing
-    dd graph_check, grey_out
-    dd tombstone, class_d, emblem, shine_style, shine_strength
+    dd graph_check, grey_out, menu_name, smooth, own_colours
+    dd tombstone, class_d, emblem, shine_style, shine_strength, parked
 
 ; ---------------------------------------------------------------- 0x48769B
 section main vstart=0x48769B align=1 follows=head
@@ -90,6 +91,26 @@ card:                           ; preview card. eax = car << 16, the stock list 
     mov eax, [eax*4+CARDS-OLD_CARS*4]
     jmp CARD_HOOK + 9
 
+menu_name:                      ; eax = car, returns its name in the multiplayer lobby
+    cmp eax, OLD_CARS
+    jae car_name
+    add eax, 96
+    jmp GET_TEXT
+
+smooth:                         ; eax = the model's parts, edx = car, just loaded
+    pushad
+    mov ecx, [edx+0x21C]
+    mov ecx, [ecx]
+    cmp ecx, OLD_CARS
+    jb .done
+    cmp ecx, LAST
+    ja .done
+    mov edx, [ecx*4+CREASES-OLD_CARS*4]
+    call SMOOTH
+.done:
+    popad
+    jmp AFTER_LOAD
+
 car_name:                       ; eax = car, 15 or more, returns its name in the race results
     sub eax, OLD_CARS
     cmp eax, LAST-OLD_CARS
@@ -133,6 +154,31 @@ graph_check:                    ; in place of "cmp car, 11": added cars have a g
     pop eax
     ret
 
+own_colours:                    ; car select: a remembered colour that is not one of an added car's becomes its first
+    pushad
+    mov ecx, OLD_CARS
+.car:
+    mov edx, [ecx*2+CAR_COLOURS]
+    add dh, dl
+    mov ebx, 0x1114AA1          ; player 1's colour per car
+    call .check
+    mov ebx, 0x1114ABC          ; player 2's
+    call .check
+    inc ecx
+    cmp ecx, LAST
+    jbe .car
+    popad
+    jmp 0x412590
+.check:
+    cmp [ebx+ecx], dl
+    jb .first
+    cmp [ebx+ecx], dh
+    jb .fine
+.first:
+    mov [ebx+ecx], dl
+.fine:
+    ret
+
 grey_out:                       ; car select, esi = player's screen: added cars keep the Graph button
     mov al, [0x1114A9F]         ; player 1's car
     cmp esi, 0x4ACD03
@@ -168,8 +214,8 @@ tombstone:                      ; opponent colour in eax, car at [ebx-0C]: Tombs
     jmp COLOUR_HOOK + 5
 opp_len equ $ - $$
 
-; ---------------------------------------------------------------- 0x4A83B4
-section badge vstart=0x4A83B4 align=1 follows=opp
+; ---------------------------------------------------------------- g_code_room
+section badge vstart=CODE_ROOM align=1 follows=opp
 
 class_d:                        ; the menu names Class D's badge C5 or Cd: make it D5 or Dd
     cmp byte [OPPONENT], CLASS_D
@@ -206,8 +252,8 @@ emblem:                         ; di = badge being drawn: 3 and 4 are the player
     jmp EMBLEM_HOOK + 9
 emblem_len equ $ - $$
 
-; ---------------------------------------------------------------- 0x4A8310
-section shine vstart=0x4A8310 align=1 follows=emblem_
+; ---------------------------------------------------------------- g_code_room
+section shine vstart=CODE_ROOM+128 align=1 follows=emblem_
 
 shine_style:                    ; eax = car, returns its row in the reflection table
     cmp eax, OLD_CARS
@@ -237,3 +283,48 @@ shine_strength:                 ; edx = car, paint brightness at [esp+8]
     shr eax, 8
     jmp STRENGTH_HOOK + 10
 shine_len equ $ - $$
+
+; ---------------------------------------------------------------- g_code_room
+section parked_ vstart=CODE_ROOM+208 align=1 follows=shine
+
+parked:                         ; a track's parked car was just made as a copy of racer eax, with only its distant model
+    mov eax, [eax*4+RACERS]
+    mov edi, [esp+0x8C]         ; the parked car
+    mov ecx, [eax+0x21C]
+    mov ecx, [ecx]
+    cmp ecx, LAST
+    ja .done                    ; traffic has one model
+    mov edx, [edi+0x21C]
+    mov [edx], ecx              ; the same car as the racer
+    and dword [edi+0x65C], 0    ; its lights are counted again
+    push eax
+    push edi
+    call .build
+    pop edi
+    pop eax
+    mov ecx, [eax+0xB4]         ; as heavy and as hard to turn as the racer
+    mov [edi+0xB4], ecx
+    mov ecx, [eax+0xB8]
+    mov [edi+0xB8], ecx
+    mov ecx, [eax+0xF4]
+    mov [edi+0xF4], ecx
+    mov ecx, [eax+0xF8]
+    mov [edi+0xF8], ecx
+.done:
+    add esp, 0xA8
+    jmp PARKED_HOOK + 6
+.build:                         ; the rest of the model loader as a call: body, wheels and distant models
+    push ebx
+    push ecx
+    push edx
+    push esi
+    push edi
+    push ebp
+    sub esp, 0xA8
+    mov [esp+0x8C], edi
+    mov ebp, [ecx*4+MODELS]
+    mov eax, ecx
+    call STYLE_HOOK
+    mov [esp+0x7C], eax
+    jmp BUILD_BODY
+parked_len equ $ - $$

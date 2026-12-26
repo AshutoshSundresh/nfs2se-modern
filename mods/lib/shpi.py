@@ -159,16 +159,16 @@ def rgb565(im, x=0, y=0, keyed=False):
     return out + b"\0" * (-len(out) % 4)
 
 
-def indexed(im, x, y):
+def indexed(im, x, y, dither=True):
     a = np.asarray(im.convert("RGBA"))
     alpha = a[..., 3]
     solid, soft = alpha >= 248, (alpha >= 6) & (alpha < 248)
     full = np.zeros((256, 4), np.uint8)         # entry 0 is fully transparent
     ix = np.zeros(alpha.shape, np.uint8)
-    # solid pixels: 207 dithered colours; edges and shadows: 48 colour and alpha pairs
+    # solid pixels: 207 colours, dithered or not; edges and shadows: 48 colour and alpha pairs
     fill = np.where(solid[..., None], a[..., :3], a[solid][:, :3].mean(0).astype(np.uint8)).astype(np.uint8)
     base = Image.fromarray(fill).quantize(207, method=Image.Quantize.MEDIANCUT)
-    q = Image.fromarray(fill).quantize(palette=base, dither=Image.Dither.FLOYDSTEINBERG)
+    q = Image.fromarray(fill).quantize(palette=base, dither=3 * dither)
     pal = np.frombuffer(base.palette.palette, np.uint8).reshape(-1, 3)[:207]
     full[1:1 + len(pal), :3], full[1:1 + len(pal), 3] = pal, 255
     ix[solid] = np.minimum(np.asarray(q)[solid], len(pal) - 1) + 1

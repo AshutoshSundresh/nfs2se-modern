@@ -5,9 +5,10 @@
 
   * Grid: 8 -> 12 cars. Class A, B and C fill the extra places with cars of their own class.
   * Texture memory: 2 MB -> 16 MB, in a new section. Twelve liveries do not fit in the stock buffer.
-  * The engine has 16 car slots: 12 racers and the 4 traffic cars that join the opponent list fill them. In a
-    full grid the count is capped there, and the few extra objects some tracks add are left out.
-  * The copy of all cars made after the race has room for 16 instead of 12.
+  * Cars: 16 -> 32 slots in the tables that hold every racer, traffic car, and track object or parked car.
+  * Race setup has 16 entries for racers and traffic, and multiplayer and replays share them. Traffic gets the
+    entries the racers leave: 4 cars with a full grid. The stock game writes 10 and overwrites the grid order.
+  * The copy of the racers and traffic made after the race has room for 16 instead of 12.
 """
 import sys
 from pathlib import Path
@@ -17,14 +18,35 @@ from lib.pe import BSS_SECTION, jmp, run, u32  # noqa: E402
 
 SECTION = b".texbig"
 GRID = 12                       # you and 11 opponents
-MAX_CARS = 16
+DRIVERS = 16                    # racers and traffic
 CAR_SIZE = 0x684
-OPPONENTS, EXTRAS, GRID_MODE = 0x1113F40, 0x11143D0, 0x1114AD6      # grid mode 2 = full grid
+OPPONENTS, ALL_CARS, GRID_MODE = 0x1113F40, 0x1113B1C, 0x1114AD6    # grid mode 2 = full grid
+
+SLOTS, OLD_SLOTS = 32, 16
+# tables with an entry per car: (address, bytes per entry, {offset the code uses: how often})
+CAR_TABLES = (
+    (0x11136A8, 12, {0: 4}),                            # palettes
+    (0x1113768, 4, {-4: 1, 0: 3, 4: 3, 8: 1}),          # cars in race order
+    (0x11137A8, 4, {-4: 2, 0: 12, 4: 1, 8: 1}),         # cars in track order
+    (0x11137E8, 4, {0: 1}),
+    (0x1113828, 4, {-4: 1, 0: 46}),                     # every car
+    (0x1113868, 4, {0: 7}),                             # texture files
+    (0x11138A8, 4, {0: 3}),
+    (0x11138E8, 4, {0: 2}),                             # traffic
+    (0x1113928, 4, {0: 7}),                             # opponents
+    (0x1113968, 4, {0: 2}),                             # track objects
+    (0x11139A8, 4, {0: 9}),                             # racers
+    (0x11139E8, 4, {0: 33}),                            # players
+    (0x1115328, 32, {0: 1, 4: 4, 8: 3, 12: 10, 16: 8, 20: 3, 24: 3, 28: 3}),    # distance and level of detail
+)
+CAR_NUMBER_MASKS = (0x46CEE8, 0x4763BB, 0x4763D7, 0x476688, 0x47683F, 0x476874)     # and reg, 0F
+AI_RESET = 0x43E530             # number of entries cleared in a table with room for the drivers only
+TASK_LISTS, TASKS = (0x4720CB, 0x4720DB), 256           # a car adds up to 9 tasks to two lists of 144
+TRAFFIC_COUNT = 0x40B9B3        # mov edi, 11 ; or 10 with an opponent. esi = racers
 
 TEXTURE_MEMORY, TEXTURE_LIST = 0x4CF160, 0x6CF180
 OLD_SIZE, NEW_SIZE = 0x200000, 0x1000000
 LIST_ENTRY = 0x14               # one per 4 bytes of texture memory
-_ = None
 
 
 def replace_pointer(pe, old, new, count):
@@ -33,33 +55,28 @@ def replace_pointer(pe, old, new, count):
     pe.d[:] = pe.d.replace(u32(old), u32(new))
 
 
-def limit_cars(pe):
-    # setup values are stored through a pointer in esi: mov eax, [edx+4] ; mov [esi], eax
-    site = pe.find([0xE9, _, _, _, _, 0x8B, 0x42, 0x04, 0x89, 0x06, 0xEB, 0xE4], "opponent count") + 5
-    va = pe.next_va()
-    code = b"\x8B\x42\x04"                              # mov eax, [edx+4]
-    code += b"\x81\xFE" + u32(OPPONENTS)                # cmp esi, opponents
-    code += b"\x75\x0A"                                 # jne store
-    code += b"\x83\xF8" + bytes([MAX_CARS])             # cmp eax, 16
-    code += b"\x7E\x05"                                 # jle store
-    code += b"\xB8" + u32(MAX_CARS)                     # mov eax, 16
-    code += b"\x89\x06"                                 # store: mov [esi], eax
-    code += jmp(va + len(code), site + 5)
-    pe.add_section(b".gcap", code)
-    pe.write(site, jmp(site, va))
+def more_cars(pe):
+    memory = pe.add_section(b".cars", None, BSS_SECTION, sum(size for _, size, _ in CAR_TABLES) * SLOTS)
+    for old, size, uses in CAR_TABLES:
+        for offset, count in uses.items():
+            replace_pointer(pe, old + offset, memory + offset, count)
+        memory += size * SLOTS
+    for va in CAR_NUMBER_MASKS:
+        pe.write(va + 2, bytes([SLOTS - 1]), bytes([OLD_SLOTS - 1]))
+    pe.write(AI_RESET, u32(OPPONENTS), u32(ALL_CARS))
+    for va in TASK_LISTS:
+        pe.write(va, u32(TASKS), u32(144))
 
-    site = pe.find([0x8B, 0x0D, *u32(EXTRAS), _, _, _, _, _, _, 0xA3, *u32(EXTRAS)], "extra objects") + 12
     va = pe.next_va()
-    code = b"\x80\x3D" + u32(GRID_MODE) + b"\x02"       # cmp byte [grid mode], 2
-    code += b"\x75\x02"                                 # jne store
-    code += b"\x31\xC0"                                 # xor eax, eax
-    code += b"\xA3" + u32(EXTRAS)                       # store: mov [extras], eax
-    code += jmp(va + len(code), site + 5)
-    pe.add_section(b".gtz", code)
-    pe.write(site, jmp(site, va))
+    code = bytes.fromhex("bf0b000000" "84db" "7401" "4f")       # mov edi, 11 ; test bl, bl ; jz +1 ; dec edi
+    code += b"\x50\xB8" + u32(DRIVERS)                          # push eax ; mov eax, 16
+    code += bytes.fromhex("29f0" "39c7" "7e02" "89c7" "58")     # sub eax, esi ; cmp edi, eax ; jle +2 ; mov edi, eax ; pop
+    code += jmp(va + len(code), TRAFFIC_COUNT + 14)
+    pe.add_section(b".gtraf", code)
+    pe.write(TRAFFIC_COUNT, jmp(TRAFFIC_COUNT, va, 14), bytes.fromhex("bf0b00000084db7405bf0a000000"))
 
     # mov ebx, 2D3 ; mov edx, 12 * CAR_SIZE
-    pe.write(pe.find(bytes.fromhex("bbd3020000ba304e0000"), "car copy") + 6, u32(MAX_CARS * CAR_SIZE))
+    pe.write(pe.find(bytes.fromhex("bbd3020000ba304e0000"), "car copy") + 6, u32(DRIVERS * CAR_SIZE))
 
 
 def grow_texture_memory(pe):
@@ -77,7 +94,7 @@ def grow_texture_memory(pe):
 
 
 def patch(pe, exe):
-    limit_cars(pe)
+    more_cars(pe)
     grow_texture_memory(pe)
     # cars 7 and up in a class list are bonus cars: wrap to 0-6 instead of stopping at 10
     site = pe.find(bytes.fromhex("83fe0a7e05be0a000000"), "class list")

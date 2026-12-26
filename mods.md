@@ -10,9 +10,9 @@ that mod, so it also removes the ones applied after it.
 | Mod | What it does |
 |---|---|
 | `particles` | More tyre smoke, dust, snow and gravel |
-| `mclaren-colors` | 35 colours for the McLaren F1, 20 for the Ferrari F355, 6 each for the M12 and the EB110 |
-| `roster` | Adds the Vector M12 as car 15 and the Bugatti EB110 as car 16: menus, driving, sound, collisions, the EB110's moving wing |
-| `showcase` | Adds both cars to the Showcase |
+| `mclaren-colors` | 35 colours for the McLaren F1, 20 for the Ferrari F355, 8 each for the M12 and the EB110, 1 for the Chiron |
+| `roster` | Adds the Vector M12 (car 15), Bugatti EB110 (16) and Bugatti EB 18/3 Chiron (17): menus, driving, sound, collisions, smooth reflections, the EB110's moving wing. Ranks them with the stock cars in the car select graph. Gives parked cars full models |
+| `showcase` | Adds the three cars to the Showcase |
 | `crashfix` | Fixes a rare crash while a race loads |
 | `fullgrid-traffic` | Lets you turn traffic on in full grid races |
 | `bigger-grid` | Full grids of 12 cars, with 16 MB of texture memory |
@@ -31,7 +31,9 @@ Two are part of the source instead:
 | `m12-car/install_showcase.py` | Its Showcase pictures, video and narration |
 | `eb110/install_eb110.py` | The EB110's model, textures, physics, engine sound and horn |
 | `eb110/install_showcase.py` | Its Showcase pictures, video and narration |
-| `menu/install_menu.py` | Menu cards, badges and names for both cars and Class D |
+| `eb183/install_eb183.py` | The Chiron's model, textures, physics, engine sound and horn |
+| `eb183/install_showcase.py` | Its Showcase pictures, video and narration |
+| `menu/install_menu.py` | Menu cards, badges and names for the three cars and Class D |
 | `new-track/install_track.py` | Raceway's files, pictures and records |
 
 ## Optional
@@ -54,8 +56,10 @@ Run these yourself, with `apply`, `revert` or `status`.
 
 ## Limits worth knowing
 
-- The engine has 16 car slots. A 12-car grid and 4 traffic cars use them all.
-- Car numbers 0-14 are the stock cars, 15 is the M12, 16 is the EB110 and 17 is free. 18 and up are traffic.
+- A race has room for 16 racers and traffic cars (12 and 4 in a full grid), plus the track's objects and parked cars. The
+  16 are part of the data multiplayer and replays share.
+- Car numbers 0-14 are the stock cars, 15 is the M12, 16 is the EB110 and 17 is the Chiron. 18 and up are traffic.
+- The Showcase has room for 15 cars, and all 15 are used.
 - Track numbers stop at 9. From 10, two tables run into other data and would have to move.
 - The patch scripts use fixed addresses. If you add or remove code in `NFS2SE.asm`, the addresses after it move, and
   the scripts stop with an error instead of patching the wrong place.

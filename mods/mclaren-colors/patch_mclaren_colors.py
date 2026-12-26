@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""More car colours: 35 for the McLaren F1, 20 for the Ferrari F355, and room for the added cars' 12.
+"""More car colours: 35 for the McLaren F1, 20 for the Ferrari F355, and room for the added cars' 17.
 
     python mods/mclaren-colors/patch_mclaren_colors.py apply|revert|status [--exe FILE]
 
-The stock palette has 89 colours and no room to grow. NFSIISE-source/src/mod_data.c holds a copy with 156,
+The stock palette has 89 colours and no room to grow. NFSIISE-source/src/mod_data.c holds a copy with 161,
 plus a larger table for the minimap dots; this points the game at both. The colours themselves are in that file.
 """
 import sys
@@ -15,7 +15,7 @@ from lib.pe import jmp, run, symbol, u32  # noqa: E402
 PALETTE = 0x4AF473
 PALETTE_READER, READER_SIZE = 0x45980A, 44
 CAR_COLOURS = 0x4ADD2F          # first palette entry and count, two bytes per car
-COLOURS = 156
+COLOURS = 161
 
 MCLAREN, F355, GT90, MACH3, ISDERA, FZR = 0, 2, 3, 5, 11, 14
 
@@ -43,13 +43,13 @@ def patch(pe, exe):
     for site in DOT_READS:
         pe.write(site, u32(new), u32(old))
     pe.write(DOT_WRITE, u32(new - 4), u32(old - 4))
-    # 156 does not fit the loop's one-byte operand, so the compare moves to unused space in the code
+    # 161 does not fit the loop's one-byte operand, so the compare moves to unused space in the code
     stock = pe.read(DOT_LOOP, 9)
     if stock[:5] != bytes.fromhex("83fe590f8c"):
         raise SystemExit("mclaren-colors: unexpected minimap loop")
     top = DOT_LOOP + 9 + int.from_bytes(stock[5:], "little", signed=True)
     cave = free_code(pe, 18)
-    code = b"\x81\xFE" + u32(COLOURS)                       # cmp esi, 156
+    code = b"\x81\xFE" + u32(COLOURS)                       # cmp esi, 161
     code += b"\x0F\x8C" + (top - (cave + 12)).to_bytes(4, "little", signed=True)    # jl top
     code += jmp(cave + len(code), DOT_LOOP + 9)
     pe.fill(cave, code)

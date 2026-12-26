@@ -48,49 +48,51 @@ GRIP = 3.2                      # sideways grip, 2.8 to 3.6 in the stock cars. R
 BRAKES = 12                     # 9.5 to 14 in the stock cars. Road & Track measured 112 ft from 60 mph
 
 
-def rpm_per_speed(gear):
+# car: where the constants above are, this module or another car's
+def rpm_per_speed(car, gear):
     """Engine rpm at 1 m/s."""
-    return gear * FINAL_DRIVE * 60 / (2 * np.pi * TYRE)
+    return gear * car.FINAL_DRIVE * 60 / (2 * np.pi * car.TYRE)
 
 
-def performance(donor):
+def performance(car, donor):
     """The player's physics file, 89 numbers."""
     fixed = install_m12.fixed
     v = np.frombuffer(donor, "<i4").copy()
-    ratios = [rpm_per_speed(g) for g in GEARS]
-    v[0] = fixed(MASS)
-    v[1] = 2 + len(GEARS)                       # reverse and neutral count as gears
-    v[3:11] = fixed([-0.9 * ratios[0], 0, *ratios])
-    v[13:19] = fixed(EFFICIENCY)
-    v[19:60] = fixed(np.interp(np.arange(41) * 256 + 128, *zip(*TORQUE)))       # one entry per 256 rpm
-    v[60] = REDLINE
-    v[61] = fixed(TOP_SPEED)
-    v[62] = fixed(FRONT_POWER)
-    v[63] = fixed(BRAKES)
-    v[73] = fixed(WHEELBASE)
-    v[78] = fixed(GRIP)
+    ratios = [rpm_per_speed(car, g) for g in car.GEARS]
+    v[0] = fixed(car.MASS)
+    v[1] = 2 + len(ratios)                       # reverse and neutral count as gears
+    v[3:11] = fixed([-0.9 * ratios[0], 0, *ratios, 0][:8])
+    v[13:13 + len(ratios)] = fixed(car.EFFICIENCY)
+    v[19:60] = fixed(np.interp(np.arange(41) * 256 + 128, *zip(*car.TORQUE)))       # one entry per 256 rpm
+    v[60] = car.REDLINE
+    v[61] = fixed(car.TOP_SPEED)
+    v[62] = fixed(car.FRONT_POWER)
+    v[63] = fixed(car.BRAKES)
+    v[73] = fixed(car.WHEELBASE)
+    v[78] = fixed(car.GRIP)
     return v.tobytes()
 
 
 def acceleration(physics, speed):
     """m/s2 in the best gear at a speed in m/s, the way the game works it out."""
     v = np.frombuffer(physics, "<i4") / 65536
-    top = 1 + len(GEARS)
+    top, redline = round(v[1] * 65536) - 1, v[60] * 65536
 
     def pull(gear, at):
         rpm = v[3 + gear] * at
-        if rpm > REDLINE:
+        if rpm > redline:
             return 0
         return min(v[19 + int(rpm) // 256] * v[3 + gear] * v[11 + gear] / (10 * v[0]), 10 if gear == 2 else 8)
     return max(pull(gear, speed) for gear in range(2, top + 1)) - pull(top, v[61]) * (speed / v[61]) ** 3
 
 
-def opponent(donor, physics):
+def opponent(car, donor, physics):
     """The computer-driven car's physics file, 131 numbers, made the same way as the M12's."""
     v = np.frombuffer(donor, "<i4").copy()
-    v[1] = install_m12.fixed(REDLINE)
-    v[2:9] = install_m12.fixed([*(min(REDLINE / rpm_per_speed(g), TOP_SPEED) for g in GEARS), 0])
-    pull = [min(9.6, 0.94 * acceleration(physics, i * 2)) if i * 2 < TOP_SPEED else 0 for i in range(56)]
+    v[1] = install_m12.fixed(car.REDLINE)
+    ends = [min(car.REDLINE / rpm_per_speed(car, g), car.TOP_SPEED) for g in car.GEARS]
+    v[2:9] = install_m12.fixed([*ends, 0, 0][:7])
+    pull = [min(9.6, 0.94 * acceleration(physics, i * 2)) if i * 2 < car.TOP_SPEED else 0 for i in range(56)]
     v[9:65] = install_m12.fixed(np.maximum(pull, 0) * np.array(256.0))
     return v.tobytes()
 
@@ -107,30 +109,14 @@ def body(pack):
     return model.write(header, parts), faces
 
 
-def wheels(palette):
-    """The wheel from the side: standing still, and three stages of blur for when it turns."""
-    source = Image.open(ASSETS / "wheel.png").convert("RGBA")
-    colours = palette.astype(int)
-    usable = np.flatnonzero(~((colours[:, 1] > colours[:, 0] + 8) & (colours[:, 1] > colours[:, 2] + 8)))
-    usable = usable[usable != 255]              # 255 is see-through
-    out = {}
-    for i, (size, blur) in enumerate(((84, 0), (80, 14), (80, 28), (76, 51))):      # blur in degrees: a spoke is 51
-        turned = [np.asarray(source.rotate(a, Image.BICUBIC), float) for a in np.linspace(-blur / 2, blur / 2, blur + 1)]
-        px = Image.fromarray(np.mean(turned, 0).astype(np.uint8)[..., :3]).resize((size, size), Image.LANCZOS)
-        rgb = np.asarray(px).astype(int)
-        ids = usable[((rgb[:, :, None] - colours[usable]) ** 2).sum(-1).argmin(-1)]
-        y, x = np.mgrid[:size, :size] - (size - 1) / 2
-        ids[np.hypot(x, y) > size / 2] = 255
-        out[f"m{i}00"] = ids.astype(np.uint8)
-    return out
-
-
 def textures(pack, faces):
     """The pack's palette, tyres and distant-model textures, and everything else new."""
     parts, tag = shpi.segments(pack)
+    parts = model.add_lamp_colours(parts)
     palette = model.palette_of(parts)
     with np.load(ASSETS / "maps.npz") as maps:
-        new = art.panels(faces, dict(maps), palette) | wheels(palette)
+        new = art.panels(faces, dict(maps), palette)
+    new |= model.wheels(Image.open(ASSETS / "wheel.png").convert("RGBA"), 7, palette)
     head = next(data for names, data in parts if names[0] == b"m000")[8:16]
     kept = [p for p in parts if p[0][0] in (b"0000", b"SHLB", b"n000", b"n001") or p[0][0][:1] in b"vxyz"]
     added = [([name.encode()], b"\x7B\0\0\0" + struct.pack("<2H", *px.shape[::-1]) + head + px.tobytes()
@@ -170,20 +156,20 @@ def set_engine(bank, sound, pcm):
     set_sound(bank, sound, np.concatenate([pcm[-LEAD_IN:], pcm]), (LEAD_IN, LEAD_IN + len(pcm) - 1))
 
 
-def recording(name):
-    with wave.open(str(ASSETS / name)) as f:            # 22050 Hz mono
+def recording(path):
+    with wave.open(str(path)) as f:            # 22050 Hz mono
         return np.frombuffer(f.readframes(f.getnframes()), "<i2")
 
 
-def car_sounds(source, target):
-    loop = recording("engine.wav")
+def car_sounds(source, target, engine=ASSETS / "engine.wav"):
+    loop = recording(engine)
     bank = bytearray(source.read_bytes())
     set_engine(bank, 0, loop)
     if bank[6] == 4:            # the player's bank has a second, duller engine loop
         tones = np.fft.rfft(loop)
         soft = np.fft.irfft(tones / np.hypot(1, np.fft.rfftfreq(len(loop), 1 / 22050) / 500), len(loop))
         set_engine(bank, 1, np.clip(soft * loop.std() / soft.std(), -32000, 32000))
-    set_sound(bank, bank[6] - 1, recording("horn.wav"), HORN_LOOP)
+    set_sound(bank, bank[6] - 1, recording(ASSETS / "horn.wav"), HORN_LOOP)
     target.write_bytes(bank)
 
 
@@ -191,12 +177,13 @@ def main():
     archive = CARDATA / "CARDATA.VIV"
     members = viv.read(archive)
     stock = {name.lower(): data for name, data in members}
-    physics = performance(stock["pmcf1.dat"])
+    here = sys.modules[__name__]
+    physics = performance(here, stock["pmcf1.dat"])
     geo, faces = body((CARPACKS / "m12/M12.geo").read_bytes())
     code = CODE.lower()
     viv.write(archive, viv.replace(members, {
         f"{code}.geo": geo,
-        f"{code}.dat": opponent(stock["mcf1.dat"], physics),
+        f"{code}.dat": opponent(here, stock["mcf1.dat"], physics),
         f"p{code}.dat": physics}))              # the game reads this one, not the loose copies
     for folder in (CARDATA, CARMODEL):
         (folder / f"P{CODE}.DAT").write_bytes(physics)
