@@ -4,6 +4,7 @@
   "km": "3.8",
   "miles": "2.4",
   "level": "advanced",
+  "fog": "A09A92",
   "traffic": false,
   "files": "race",
   "badge": "rwy"

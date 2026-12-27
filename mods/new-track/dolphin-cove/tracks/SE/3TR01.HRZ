@@ -20,8 +20,8 @@
 975,
 575,
 /* Earth colour at the top, then at the base */
-96,118,182,
-96,118,182,
+96,117,182,
+96,117,182,
 /* Sky colour at the top */
 120,100,150,
 /* Sky colour at the base, at the sun and opposite it */

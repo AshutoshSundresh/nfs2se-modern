@@ -4,6 +4,7 @@
   "km": "5.0",
   "miles": "3.1",
   "level": "intermediate",
+  "fog": "8C7486",
   "traffic": ["BMW5", "BUG", "MIAT", "VWFB", "MERC", "VOLW", "QUAT", "VANA"],
   "backward_start": true,
   "files": "dolp",

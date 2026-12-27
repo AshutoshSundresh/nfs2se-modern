@@ -37,10 +37,8 @@
 132,117,115,
 
 /* r,g,b value at top of Gourad shaded SKY area */
+58,98,168,
 
-0,217,250		/*250,245,
-65,*/
-
-/* r,g,b values for base of Gourad shaded SKY area */
-180,245,64,			/* 255,174,70, at position of sun */
-0,0,255,			/* 86,55,146, at position opposite to sun */
+/* r,g,b values for base of Gourad shaded SKY area: at the sun, opposite it */
+255,196,120,
+150,170,205,
