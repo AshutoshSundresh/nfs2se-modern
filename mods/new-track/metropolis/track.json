@@ -1,0 +1,13 @@
+{
+  "name": "Metropolis",
+  "number": 10,
+  "km": "4.3",
+  "miles": "2.6",
+  "level": "advanced",
+  "fog": "80586E",
+  "traffic": ["MIAT", "LAND", "BMW5", "MERC", "QUAT", "VOLW", "VANA", "BUG"],
+  "backward_start": true,
+  "backward_signs": true,
+  "files": "metr",
+  "badge": "mtr"
+}

@@ -1,8 +1,35 @@
 diff --git a/src/Glide2x/OpenGL2.c b/src/Glide2x/OpenGL2.c
-index 7b20d76..a53724e 100644
+index 7b20d76..dbdc611 100644
 --- a/src/Glide2x/OpenGL2.c
 +++ b/src/Glide2x/OpenGL2.c
-@@ -41,6 +41,7 @@ static PFNGLFRAMEBUFFERRENDERBUFFERPROC glFramebufferRenderbuffer;
+@@ -2,6 +2,10 @@
+ 
+ #include "../Glide2x.h"
+ 
++/* The mods use fixed addresses in the game code that is linked after this file. build.sh pads this
++   file to a fixed size, so it has to stay small. */
++#pragma GCC optimize ("Os")
++
+ #include <SDL2/SDL_stdinc.h>
+ #include <SDL2/SDL_video.h>
+ 
+@@ -10,6 +14,15 @@
+ #else
+ # include <SDL2/SDL_opengl.h>
+ static PFNGLGETSHADERIVPROC glGetShaderiv;
++static PFNGLGENBUFFERSPROC glGenBuffers;
++static PFNGLGENQUERIESPROC glGenQueries;
++static PFNGLDELETEQUERIESPROC glDeleteQueries;
++static PFNGLBEGINQUERYPROC glBeginQuery;
++static PFNGLENDQUERYPROC glEndQuery;
++static PFNGLGETQUERYOBJECTUIVPROC glGetQueryObjectuiv;
++static PFNGLDELETEBUFFERSPROC glDeleteBuffers;
++static PFNGLBINDBUFFERPROC glBindBuffer;
++static PFNGLBUFFERDATAPROC glBufferData;
+ static PFNGLGETPROGRAMIVPROC glGetProgramiv;
+ static PFNGLGETSHADERINFOLOGPROC glGetShaderInfoLog;
+ static PFNGLGETPROGRAMINFOLOGPROC glGetProgramInfoLog;
+@@ -41,6 +54,7 @@ static PFNGLFRAMEBUFFERRENDERBUFFERPROC glFramebufferRenderbuffer;
  static PFNGLCHECKFRAMEBUFFERSTATUSPROC glCheckFramebufferStatus;
  static PFNGLDELETERENDERBUFFERSPROC glDeleteRenderbuffers;
  static PFNGLDELETEFRAMEBUFFERSPROC glDeleteFramebuffers;
@@ -10,7 +37,7 @@ index 7b20d76..a53724e 100644
  #endif
  
  #include <signal.h>
-@@ -54,6 +55,30 @@ BOOL framebufferError = false;
+@@ -54,6 +68,29 @@ BOOL framebufferError = false;
  	#undef far
  #endif
  
@@ -31,23 +58,21 @@ index 7b20d76..a53724e 100644
 +#define REMASTER_ANISO  16.0f  /* anisotropic texture filtering level (clamped to GPU max at runtime) */
 +#define REMASTER_LOD_BIAS (-0.5f) /* negative mip LOD bias -> crisper textures (aniso+SSAA tame aliasing) */
 +
-+/* Sense-of-speed: radial motion blur scaled by the car's real speed.
-+   REMASTER_SPEED_ADDR = VA of the player-speed game global (0 => speed FX stay off,
-+   lens flare still active). Set once the address is known (CE or static RE). */
-+#define REMASTER_SPEED_ADDR   0u      /* e.g. 0x4DXXXX; 0 = disabled */
-+#define REMASTER_SPEED_FIXED  1       /* 1 = value is 16.16 fixed-point, 0 = plain float */
-+#define REMASTER_SPEED_MAX    75.0f   /* speed that maps to full effect (tune to top speed) */
++/* When the GPU cannot finish frames within one screen refresh, the supersample goes down a step. */
++#define REMASTER_SSAA_STEPS   { REMASTER_SSAA, 1.5f, 1.25f }
++#define REMASTER_SLOW_WINDOW  120    /* frames looked at together */
++#define REMASTER_SLOW_FRAMES  90     /* slow frames among them that cause a step down */
++#define REMASTER_SLOW_PART    0.9f   /* part of the refresh time that makes a frame slow */
 +
  /* Matrix 4x4 */
  
  static float g_matrix[16];
-@@ -173,12 +198,54 @@ const char g_fShaderDispSrc[] =
+@@ -173,50 +210,71 @@ const char g_fShaderDispSrc[] =
  
  	"uniform sampler2D uTextureSampler;"
  	"uniform float uGamma;"
 +	"uniform float uTexelW;"
 +	"uniform float uTexelH;"
-+	"uniform float uSpeed;"
 +
 +	"vec3 nfsSamp(vec2 u) { return texture2D(uTextureSampler, u).rgb; }"
 +	"vec3 nfsBright(vec3 col) {"
@@ -68,16 +93,6 @@ index 7b20d76..a53724e 100644
 +		          "+ texture2D(uTextureSampler, uv + vec2(0.0, uTexelH)).rgb"
 +		          "+ texture2D(uTextureSampler, uv - vec2(0.0, uTexelH)).rgb) * 0.25;"
 +		"c += (c - bl) * 0.45;"
-+		/* speed-scaled radial motion blur (uSpeed 0..1; stronger toward edges) */
-+		"float edge = clamp(dot(uv - 0.5, uv - 0.5) * 4.0, 0.0, 1.0);"
-+		"float ramt = uSpeed * edge * 0.18;"
-+		"if (ramt > 0.001) {"
-+			"vec3 rb = vec3(0.0);"
-+			"for (int i = 1; i <= 6; i++) {"
-+				"rb += texture2D(uTextureSampler, uv - (uv - 0.5) * (ramt * float(i) / 6.0)).rgb;"
-+			"}"
-+			"c = mix(c, rb / 6.0, clamp(uSpeed * edge * 0.9, 0.0, 0.75));"
-+		"}"
 +		/* wide soft bloom: bright-pass sampled from progressively blurred mip levels */
 +		"vec3 bloom = nfsBright(texture2D(uTextureSampler, uv, 3.0).rgb) * 0.5"
 +		           "+ nfsBright(texture2D(uTextureSampler, uv, 4.5).rgb) * 0.8"
@@ -99,34 +114,113 @@ index 7b20d76..a53724e 100644
  	"}"
  ;
  
-@@ -257,7 +324,7 @@ static GLint g_aPositionLoc, g_aTexCoordLoc, g_aColorLoc, g_aFogLoc, g_uMatrixLo
+ #define MaxTriangles 0x000400
+-#define TextureMem   0x200000
++#define TextureMem   0x2000000 /* the original has 2 MB */
++#define TextureUnit  6         /* textures start at multiples of 64 bytes */
+ #define VertexSnap   0x0C0000
+ #define Near        -1.0f
+ #define Far          0.0f
+ 
+ typedef struct
+ {
+-	struct
+-	{
+-		uint8_t r, g, b, a;
+-	} vertex[3];
+-} ColorValues;
+-typedef struct
+-{
+-	uint8_t vertex[3];
+-} FogCoord;
+-typedef struct
+-{
+-	struct
+-	{
+-		float s, t, r, q;
+-	} vertex[3];
+-} TextureCoord;
++	float x, y, z;
++	float s, t, r, q;
++	uint8_t color[4];
++	uint8_t fog, pad[3];
++} Vertex;
++static Vertex g_vertices[MaxTriangles * 3];
++
++/* Triangles wait here, grouped by texture, until other GL state changes. They are uploaded together. */
+ typedef struct
+ {
+-	struct
+-	{
+-		float x, y, z;
+-	} vertex[3];
+-} Vertices;
+-static ColorValues g_colorValues[MaxTriangles];
+-static FogCoord g_fogCoord[MaxTriangles];
+-static TextureCoord g_textureCoord[MaxTriangles];
+-static Vertices g_vertices[MaxTriangles];
++	GLuint texture;
++	uint32_t first;
++} Batch;
++static Batch g_batches[MaxTriangles];
++static uint32_t g_batchesCount;
++static GLuint g_texture, g_vertexBuffer;
+ 
+ static float g_textureCoordDisp[4][2] = {
+ 	{0.0f, 1.0f},
+@@ -239,9 +297,9 @@ typedef struct
+ 	uint32_t size;
+ 	uint32_t id;
+ } TextureInfo;
+-static TextureInfo g_textures[TextureMem >> 2];
++static TextureInfo *g_textures;
+ 
+-static uint8_t *g_lfb, g_textureMem[TextureMem], g_fogTable[0x10000];
++static uint8_t *g_lfb, *g_textureMem, g_fogTable[0x10000];
+ static uint32_t *g_palette, g_tmpTexture[0x400];
+ static uint32_t g_trianglesCount;
+ 
+@@ -257,13 +315,21 @@ static GLint g_aPositionLoc, g_aTexCoordLoc, g_aColorLoc, g_aFogLoc, g_uMatrixLo
  
  /* GLSL display */
  static GLuint g_vShaderDisp, g_fShaderDisp, g_shaderProgramDisp;
 -static GLint g_aPositionLocDisp, g_aTexCoordLocDisp, g_uGammaLocDisp;
-+static GLint g_aPositionLocDisp, g_aTexCoordLocDisp, g_uGammaLocDisp, g_uTexelWLocDisp, g_uTexelHLocDisp, g_uSpeedLocDisp;
++static GLint g_aPositionLocDisp, g_aTexCoordLocDisp, g_uGammaLocDisp, g_uTexelWLocDisp, g_uTexelHLocDisp;
  
  /* Framebuffer */
  static uint32_t g_framebuffer;
-@@ -395,6 +462,9 @@ static inline BOOL loadShaders()
+ static uint32_t g_framebufferTexture;
+ static uint32_t g_framebufferDepth;
+ static int32_t  g_framebufferHeight;
++static const float g_ssaaSteps[] = REMASTER_SSAA_STEPS;
++static uint32_t g_ssaaStep;
++
++/* GPU frame timers */
++#define TimersCount 4
++static GLuint g_timers[TimersCount];
++static uint32_t g_timersStarted, g_timersRead, g_timedFrames, g_slowFrames;
++static BOOL g_timerRunning;
+ 
+ /* GLSL config */
+ static BOOL g_textureEnabled;
+@@ -395,6 +461,8 @@ static inline BOOL loadShaders()
  		g_aTexCoordLocDisp = glGetAttribLocation(g_shaderProgramDisp, "aTexCoord");
  
  		g_uGammaLocDisp = glGetUniformLocation(g_shaderProgramDisp, "uGamma");
 +		g_uTexelWLocDisp = glGetUniformLocation(g_shaderProgramDisp, "uTexelW");
 +		g_uTexelHLocDisp = glGetUniformLocation(g_shaderProgramDisp, "uTexelH");
-+		g_uSpeedLocDisp = glGetUniformLocation(g_shaderProgramDisp, "uSpeed");
  
  		glUseProgram(g_shaderProgramDisp);
  		glUniform1i(glGetUniformLocation(g_shaderProgramDisp, "uTextureSampler"), 0);
-@@ -426,6 +496,7 @@ static void destroyFrameBuffer()
+@@ -426,6 +494,7 @@ static void destroyFrameBuffer()
  static void createFrameBuffer()
  {
  	int32_t shorterEdge = fixedFramebufferSize ? SDL_min(initialWinWidth, initialWinHeight) : SDL_min(winWidth, winHeight);
-+	shorterEdge = (int32_t)(shorterEdge * REMASTER_SSAA);
++	shorterEdge = (int32_t)(shorterEdge * g_ssaaSteps[g_ssaaStep]);
  	if (g_framebufferHeight == shorterEdge)
  		return;
  
-@@ -441,7 +512,8 @@ static void createFrameBuffer()
+@@ -441,7 +510,8 @@ static void createFrameBuffer()
  	glBindTexture(GL_TEXTURE_2D, g_framebufferTexture);
  	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
  	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (!fixedFramebufferSize || !framebufferLinearFiltering) ? GL_NEAREST : GL_LINEAR);
@@ -136,7 +230,42 @@ index 7b20d76..a53724e 100644
  	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
  	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
  	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_framebufferTexture, 0);
-@@ -557,6 +629,7 @@ static void createContext()
+@@ -488,10 +558,11 @@ static void useGameProgram(BOOL gameProgram)
+ 		glEnableVertexAttribArray(g_aColorLoc);
+ 		glEnableVertexAttribArray(g_aFogLoc);
+ 
+-		glVertexAttribPointer(g_aPositionLoc, 3, GL_FLOAT, GL_FALSE, 0, g_vertices);
+-		glVertexAttribPointer(g_aTexCoordLoc, 4, GL_FLOAT, GL_FALSE, 0, g_textureCoord);
+-		glVertexAttribPointer(g_aColorLoc, 4, GL_UNSIGNED_BYTE, GL_TRUE, 0, g_colorValues);
+-		glVertexAttribPointer(g_aFogLoc, 1, GL_UNSIGNED_BYTE, GL_TRUE, 0, g_fogCoord);
++		glBindBuffer(GL_ARRAY_BUFFER, g_vertexBuffer);
++		glVertexAttribPointer(g_aPositionLoc, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, x));
++		glVertexAttribPointer(g_aTexCoordLoc, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, s));
++		glVertexAttribPointer(g_aColorLoc, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void *)offsetof(Vertex, color));
++		glVertexAttribPointer(g_aFogLoc, 1, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void *)offsetof(Vertex, fog));
+ 	}
+ 	else
+ 	{
+@@ -510,6 +581,7 @@ static void useGameProgram(BOOL gameProgram)
+ 		glEnableVertexAttribArray(g_aPositionLocDisp);
+ 		glEnableVertexAttribArray(g_aTexCoordLocDisp);
+ 
++		glBindBuffer(GL_ARRAY_BUFFER, 0);
+ 		glVertexAttribPointer(g_aPositionLocDisp, 2, GL_FLOAT, GL_FALSE, 0, g_verticesDisp);
+ 		glVertexAttribPointer(g_aTexCoordLocDisp, 2, GL_FLOAT, GL_FALSE, 0, g_textureCoordDisp);
+ 	}
+@@ -526,6 +598,10 @@ static void createContext()
+ 
+ #ifndef GLES2
+ 	glGetShaderiv = SDL_GL_GetProcAddress("glGetShaderiv");
++	glGenBuffers = SDL_GL_GetProcAddress("glGenBuffers");
++	glDeleteBuffers = SDL_GL_GetProcAddress("glDeleteBuffers");
++	glBindBuffer = SDL_GL_GetProcAddress("glBindBuffer");
++	glBufferData = SDL_GL_GetProcAddress("glBufferData");
+ 	glGetProgramiv = SDL_GL_GetProcAddress("glGetProgramiv");
+ 	glGetShaderInfoLog = SDL_GL_GetProcAddress("glGetShaderInfoLog");
+ 	glGetProgramInfoLog = SDL_GL_GetProcAddress("glGetProgramInfoLog");
+@@ -557,9 +633,14 @@ static void createContext()
  	glCheckFramebufferStatus = SDL_GL_GetProcAddress("glCheckFramebufferStatus");
  	glDeleteFramebuffers = SDL_GL_GetProcAddress("glDeleteFramebuffers");
  	glDeleteRenderbuffers = SDL_GL_GetProcAddress("glDeleteRenderbuffers");
@@ -144,7 +273,14 @@ index 7b20d76..a53724e 100644
  
  	BOOL ok = true;
  	ok &= !!glGetShaderiv;
-@@ -591,6 +664,7 @@ static void createContext()
++	ok &= !!glGenBuffers;
++	ok &= !!glDeleteBuffers;
++	ok &= !!glBindBuffer;
++	ok &= !!glBufferData;
+ 	ok &= !!glGetProgramiv;
+ 	ok &= !!glGetShaderInfoLog;
+ 	ok &= !!glGetProgramInfoLog;
+@@ -591,6 +672,7 @@ static void createContext()
  	ok &= !!glCheckFramebufferStatus;
  	ok &= !!glDeleteRenderbuffers;
  	ok &= !!glDeleteFramebuffers;
@@ -152,7 +288,124 @@ index 7b20d76..a53724e 100644
  	if (!ok)
  	{
  		contextError = true;
-@@ -643,11 +717,32 @@ static void destroyContext()
+@@ -598,6 +680,20 @@ static void createContext()
+ 	}
+ #endif
+ 
++#ifndef GLES2
++	/* Optional: without timers the supersample stays fixed */
++	if (SDL_GL_ExtensionSupported("GL_ARB_timer_query"))
++	{
++		glGenQueries = SDL_GL_GetProcAddress("glGenQueries");
++		glDeleteQueries = SDL_GL_GetProcAddress("glDeleteQueries");
++		glBeginQuery = SDL_GL_GetProcAddress("glBeginQuery");
++		glEndQuery = SDL_GL_GetProcAddress("glEndQuery");
++		glGetQueryObjectuiv = SDL_GL_GetProcAddress("glGetQueryObjectuiv");
++		if (glGenQueries && glDeleteQueries && glBeginQuery && glEndQuery && glGetQueryObjectuiv)
++			glGenQueries(TimersCount, g_timers);
++	}
++#endif
++
+ 	if (vSync >= 0)
+ 		SDL_GL_SetSwapInterval(vSync);
+ 
+@@ -606,6 +702,8 @@ static void createContext()
+ 
+ 	glDepthFunc(GL_LEQUAL);
+ 
++	glGenBuffers(1, &g_vertexBuffer);
++
+ 	if (!loadShaders())
+ 	{
+ 		shaderError = true;
+@@ -620,7 +718,7 @@ static void destroyContext()
+ 
+ 	destroyFrameBuffer();
+ 
+-	for (i = 0; i < (TextureMem >> 2); ++i)
++	for (i = 0; i < (TextureMem >> TextureUnit); ++i)
+ 	{
+ 		TextureInfo *ti = &g_textures[i];
+ 		if (ti->id != 0)
+@@ -635,19 +733,110 @@ static void destroyContext()
+ 	glDeleteShader(g_fShaderDisp);
+ 	glDeleteShader(g_vShaderDisp);
+ 
++#ifndef GLES2
++	if (g_timers[0] != 0)
++		glDeleteQueries(TimersCount, g_timers);
++	memset(g_timers, 0, sizeof g_timers);
++	g_timersStarted = g_timersRead = g_timedFrames = g_slowFrames = 0;
++	g_timerRunning = false;
++#endif
++
++	glDeleteBuffers(1, &g_vertexBuffer);
++	g_vertexBuffer = 0;
++
+ 	SDL_GL_DeleteContext(g_glCtx);
+ 	g_glCtx = NULL;
+ 
+ 	g_trianglesCount = 0;
++	g_batchesCount = 0;
++	g_texture = 0;
++}
++
++static void startFrameTimer()
++{
++#ifndef GLES2
++	if (g_timers[0] == 0 || g_timersStarted - g_timersRead >= TimersCount)
++		return;
++	glBeginQuery(GL_TIME_ELAPSED, g_timers[g_timersStarted++ % TimersCount]);
++	g_timerRunning = true;
++#endif
++}
++static void stopFrameTimer()
++{
++#ifndef GLES2
++	if (!g_timerRunning)
++		return;
++	glEndQuery(GL_TIME_ELAPSED);
++	g_timerRunning = false;
++#endif
++}
++/* Reads finished timers without waiting. Returns true when the supersample went down a step. */
++static BOOL checkFrameTimers()
++{
++#ifndef GLES2
++	while (g_timersRead != g_timersStarted)
++	{
++		const GLuint timer = g_timers[g_timersRead % TimersCount];
++		GLuint ready = 0, ns = 0;
++		SDL_DisplayMode mode;
++
++		glGetQueryObjectuiv(timer, GL_QUERY_RESULT_AVAILABLE, &ready);
++		if (!ready)
++			break;
++		glGetQueryObjectuiv(timer, GL_QUERY_RESULT, &ns);
++		++g_timersRead;
++
++		if (g_ssaaStep + 1 >= sizeof g_ssaaSteps / sizeof *g_ssaaSteps)
++			continue;
++
++		if (SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(sdlWin), &mode) != 0 || mode.refresh_rate <= 0)
++			mode.refresh_rate = 60;
++		if (ns > REMASTER_SLOW_PART * 1.0e9f / mode.refresh_rate)
++			++g_slowFrames;
++
++		if (++g_timedFrames >= REMASTER_SLOW_WINDOW)
++		{
++			const BOOL slow = (g_slowFrames >= REMASTER_SLOW_FRAMES);
++			g_timedFrames = g_slowFrames = 0;
++			if (slow)
++			{
++				++g_ssaaStep;
++				return true;
++			}
++		}
++	}
++#endif
++	return false;
+ }
  
  static void setTextureFiltering()
  {
@@ -186,7 +439,7 @@ index 7b20d76..a53724e 100644
  }
  
  static void uploadTexture(TextureInfo *ti)
-@@ -678,6 +773,10 @@ static void uploadTexture(TextureInfo *ti)
+@@ -678,6 +867,10 @@ static void uploadTexture(TextureInfo *ti)
  			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, ti->size, ti->size, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, ti->data);
  			break;
  	}
@@ -197,18 +450,81 @@ index 7b20d76..a53724e 100644
  }
  
  static void recreateContext()
-@@ -819,6 +918,10 @@ REALIGN STDCALL void grBufferSwap(int swap_interval)
+@@ -689,7 +882,7 @@ static void recreateContext()
+ 	createContext();
+ 
+ 	// Restore textures
+-	for (i = 0; i < (TextureMem >> 2); ++i)
++	for (i = 0; i < (TextureMem >> TextureUnit); ++i)
+ 	{
+ 		TextureInfo *ti = &g_textures[i];
+ 		if (ti->id == 0)
+@@ -721,34 +914,46 @@ static inline void drawTriangles()
+ 	if (g_trianglesCount == 0)
+ 		return;
+ 
+-	glDrawArrays(GL_TRIANGLES, 0, g_trianglesCount * 3);
++	uint32_t i;
++	glBufferData(GL_ARRAY_BUFFER, g_trianglesCount * 3 * sizeof(Vertex), g_vertices, GL_STREAM_DRAW);
++	for (i = 0; i < g_batchesCount; ++i)
++	{
++		const uint32_t end = (i + 1 < g_batchesCount) ? g_batches[i + 1].first : g_trianglesCount;
++		glBindTexture(GL_TEXTURE_2D, g_batches[i].texture);
++		glDrawArrays(GL_TRIANGLES, g_batches[i].first * 3, (end - g_batches[i].first) * 3);
++	}
+ 	g_trianglesCount = 0;
++	g_batchesCount = 0;
+ }
+ 
+ /**/
+ 
+ REALIGN STDCALL void grAlphaBlendFunction(GrAlphaBlendFnc_t rgb_sf, GrAlphaBlendFnc_t rgb_df, GrAlphaBlendFnc_t alpha_sf, GrAlphaBlendFnc_t alpha_df)
+ {
+-	drawTriangles();
++	GLenum factor = g_blendFuncDFactor;
+ 	switch (rgb_df)
+ 	{
+ 		case GR_BLEND_ONE:
+-			g_blendFuncDFactor = GL_ONE;
++			factor = GL_ONE;
+ 			break;
+ 		case GR_BLEND_ONE_MINUS_SRC_ALPHA:
+-			g_blendFuncDFactor = GL_ONE_MINUS_SRC_ALPHA;
++			factor = GL_ONE_MINUS_SRC_ALPHA;
+ 			break;
+ 	}
++	if (factor == g_blendFuncDFactor)
++		return;
++	drawTriangles();
++	g_blendFuncDFactor = factor;
+ 	glBlendFunc(GL_SRC_ALPHA, g_blendFuncDFactor);
+ // 	fprintf(stderr, "grAlphaBlendFunction: %d %d %d %d\n", rgb_sf, rgb_df, alpha_sf, alpha_df);
+ }
+ REALIGN STDCALL void grAlphaCombine(GrCombineFunction_t function, GrCombineFactor_t factor, GrCombineLocal_t local, GrCombineOther_t other, BOOL invert)
+ {
++	const BOOL enabled = (other == GR_COMBINE_OTHER_TEXTURE);
++	if (enabled == g_textureEnabled)
++		return;
+ 	drawTriangles();
+-	if (other == GR_COMBINE_OTHER_TEXTURE)
+-		g_textureEnabled = 1.0f;
+-	else
+-		g_textureEnabled = 0.0f;
++	g_textureEnabled = enabled;
+ 	glUniform1f(g_uTextureEnabledLoc, g_textureEnabled);
+ // 	fprintf(stderr, "grAlphaCombine: %d\n", (other == GR_COMBINE_OTHER_TEXTURE));
+ }
+@@ -819,6 +1024,9 @@ REALIGN STDCALL void grBufferSwap(int swap_interval)
  
  	useGameProgram(false);
  
 +	glUniform1f(g_uTexelWLocDisp, 1.0f / (float)(g_framebufferHeight * 4 / 3));
 +	glUniform1f(g_uTexelHLocDisp, 1.0f / (float)g_framebufferHeight);
-+	glUniform1f(g_uSpeedLocDisp, 0.0f);
 +
  	GLint viewportSize[4] = {};
  	glGetIntegerv(GL_VIEWPORT, viewportSize);
  
-@@ -852,6 +955,7 @@ REALIGN STDCALL void grBufferSwap(int swap_interval)
+@@ -852,10 +1060,14 @@ REALIGN STDCALL void grBufferSwap(int swap_interval)
  	glScissor (xOffset, winHeight - scaledMaxY - yOffset, scaledMaxX, scaledMaxY);
  
  	glBindTexture(GL_TEXTURE_2D, g_framebufferTexture);
@@ -216,7 +532,206 @@ index 7b20d76..a53724e 100644
  	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
  	glBindTexture(GL_TEXTURE_2D, 0);
  
-@@ -1177,6 +1281,7 @@ REALIGN STDCALL void grTexSource(GrChipID_t tmu, uint32_t startAddress, uint32_t
++	stopFrameTimer();
+ 	SDL_GL_SwapWindow(sdlWin);
++	if (checkFrameTimers())
++		windowResized = true; /* makes the framebuffer again at the new size */
+ 
+ 	if (needRecreateGl)
+ 	{
+@@ -877,6 +1089,8 @@ REALIGN STDCALL void grBufferSwap(int swap_interval)
+ 		glViewport(viewportSize[0], viewportSize[1], viewportSize[2], viewportSize[3]);
+ 		glScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
+ 	}
++
++	startFrameTimer();
+ }
+ REALIGN STDCALL void grColorCombine(GrCombineFunction_t function, GrCombineFactor_t factor, GrCombineLocal_t local, GrCombineOther_t other, BOOL invert)
+ {
+@@ -902,6 +1116,8 @@ REALIGN STDCALL void grDepthBufferMode(GrDepthBufferMode_t mode)
+ }
+ REALIGN STDCALL void grDepthMask(BOOL mask)
+ {
++	if (g_depthMask == mask)
++		return;
+ 	drawTriangles();
+ 
+ 	g_depthMask = mask;
+@@ -912,29 +1128,38 @@ REALIGN STDCALL void grDitherMode(GrDitherMode_t mode)
+ {
+ // 	fprintf(stderr, "grDitherMode: %d\n", mode);
+ }
+-REALIGN STDCALL void grDrawTriangle(const GrVertex *a, const GrVertex *b, const GrVertex *c)
++__attribute__((optimize("O2"))) REALIGN STDCALL void grDrawTriangle(const GrVertex *a, const GrVertex *b, const GrVertex *c)
+ {
+ // 	fprintf(stderr, "grDrawTriangle\n");
+ 	const GrVertex *grVertices[3] = {a, b, c};
++	Vertex *vertex = &g_vertices[g_trianglesCount * 3];
+ 	uint32_t i;
+-	for (i = 0; i < 3; ++i)
++
++	if (g_batchesCount == 0 || g_batches[g_batchesCount - 1].texture != g_texture)
++	{
++		g_batches[g_batchesCount].texture = g_texture;
++		g_batches[g_batchesCount].first = g_trianglesCount;
++		++g_batchesCount;
++	}
++
++	for (i = 0; i < 3; ++i, ++vertex)
+ 	{
+ 		const GrVertex *grVertex = grVertices[i];
+ 
+-		g_colorValues[g_trianglesCount].vertex[i].r = grVertex->r;
+-		g_colorValues[g_trianglesCount].vertex[i].g = grVertex->g;
+-		g_colorValues[g_trianglesCount].vertex[i].b = grVertex->b;
+-		g_colorValues[g_trianglesCount].vertex[i].a = grVertex->a;
++		vertex->color[0] = (int32_t)grVertex->r;
++		vertex->color[1] = (int32_t)grVertex->g;
++		vertex->color[2] = (int32_t)grVertex->b;
++		vertex->color[3] = (int32_t)grVertex->a;
+ 
+-		g_fogCoord[g_trianglesCount].vertex[i] = 255 - g_fogTable[(uint16_t)(1.0f / grVertex->oow)];
++		vertex->fog = g_fogEnabled ? 255 - g_fogTable[(uint16_t)(int32_t)(1.0f / grVertex->oow)] : 255;
+ 
+-		g_textureCoord[g_trianglesCount].vertex[i].s = grVertex->tmuvtx[0].sow / 256.0f;
+-		g_textureCoord[g_trianglesCount].vertex[i].t = grVertex->tmuvtx[0].tow / 256.0f;
+-		g_textureCoord[g_trianglesCount].vertex[i].q = grVertex->oow;
++		vertex->s = grVertex->tmuvtx[0].sow * (1.0f / 256.0f);
++		vertex->t = grVertex->tmuvtx[0].tow * (1.0f / 256.0f);
++		vertex->q = grVertex->oow;
+ 
+-		g_vertices[g_trianglesCount].vertex[i].x = grVertex->x - VertexSnap;
+-		g_vertices[g_trianglesCount].vertex[i].y = grVertex->y - VertexSnap;
+-		g_vertices[g_trianglesCount].vertex[i].z = grVertex->oow;
++		vertex->x = grVertex->x - VertexSnap;
++		vertex->y = grVertex->y - VertexSnap;
++		vertex->z = grVertex->oow;
+ 	}
+ 	if (++g_trianglesCount >= MaxTriangles)
+ 	{
+@@ -951,15 +1176,17 @@ REALIGN STDCALL void grDrawLine(const GrVertex *a, const GrVertex *b)
+ 	uint32_t i;
+ 	for (i = 0; i < 2; ++i)
+ 	{
+-		g_colorValues->vertex[i].r = grVertices[i]->r;
+-		g_colorValues->vertex[i].g = grVertices[i]->g;
+-		g_colorValues->vertex[i].b = grVertices[i]->b;
+-		g_colorValues->vertex[i].a = grVertices[i]->a;
+-
+-		g_vertices->vertex[i].x = grVertices[i]->x - VertexSnap;
+-		g_vertices->vertex[i].y = grVertices[i]->y - VertexSnap;
+-		g_vertices->vertex[i].z = grVertices[i]->oow;
++		g_vertices[i].color[0] = grVertices[i]->r;
++		g_vertices[i].color[1] = grVertices[i]->g;
++		g_vertices[i].color[2] = grVertices[i]->b;
++		g_vertices[i].color[3] = grVertices[i]->a;
++
++		g_vertices[i].x = grVertices[i]->x - VertexSnap;
++		g_vertices[i].y = grVertices[i]->y - VertexSnap;
++		g_vertices[i].z = grVertices[i]->oow;
+ 	}
++	glBufferData(GL_ARRAY_BUFFER, 2 * sizeof(Vertex), g_vertices, GL_STREAM_DRAW);
++	glBindTexture(GL_TEXTURE_2D, g_texture);
+ 	glDrawArrays(GL_LINES, 0, 2);
+ }
+ REALIGN STDCALL void grFogColorValue(GrColor_t fogcolor)
+@@ -973,15 +1200,20 @@ REALIGN STDCALL void grFogColorValue(GrColor_t fogcolor)
+ }
+ REALIGN STDCALL void grFogMode(GrFogMode_t mode)
+ {
++	BOOL enabled = g_fogEnabled;
+ 	switch (mode)
+ 	{
+ 		case GR_FOG_DISABLE:
+-			g_fogEnabled = 0.0f;
++			enabled = false;
+ 			break;
+ 		case GR_FOG_WITH_TABLE:
+-			g_fogEnabled = 1.0f;
++			enabled = true;
+ 			break;
+ 	}
++	if (enabled == g_fogEnabled)
++		return;
++	drawTriangles();
++	g_fogEnabled = enabled;
+ 	glUniform1f(g_uFogEnabledLoc, g_fogEnabled);
+ // 	fprintf(stderr, "grFogMode: %X\n", mode);
+ }
+@@ -1002,7 +1234,12 @@ REALIGN STDCALL void grGlideInit(void)
+ }
+ REALIGN STDCALL void grGlideShutdown(void)
+ {
++	uint32_t i;
++
+ 	destroyContext();
++	for (i = 0; i < (TextureMem >> TextureUnit); ++i)
++		if (g_textures[i].id != 0)
++			g_textures[i].id = 0;
+ 	g_palette = NULL;
+ 
+ // 	fprintf(stderr, "grGlideShutdown\n");
+@@ -1058,7 +1295,25 @@ REALIGN STDCALL void grSstWinClose(void)
+ }
+ REALIGN STDCALL BOOL grSstWinOpen(uint32_t hWnd, GrScreenResolution_t screen_resolution, GrScreenRefresh_t refresh_rate, GrColorFormat_t color_format, GrOriginLocation_t origin_location, int nColBuffers, int nAuxBuffers)
+ {
++	if (!g_textures)
++	{
++		g_textures = (TextureInfo *)calloc(TextureMem >> TextureUnit, sizeof(TextureInfo));
++		g_textureMem = (uint8_t *)malloc(TextureMem);
++		if (!g_textures || !g_textureMem)
++		{
++			contextError = true;
++			raise(SIGABRT);
++		}
++	}
++
+ 	createContext();
++
++	/* A new context starts with these GL defaults */
++	g_depthMask = true;
++	g_blendFuncDFactor = GL_ZERO;
++	g_textureEnabled = false;
++	g_fogEnabled = false;
++
+ 	createFrameBuffer();
+ 	useGameProgram(true);
+ 
+@@ -1082,7 +1337,7 @@ REALIGN STDCALL uint32_t grTexCalcMemRequired(GrLOD_t lodmin, GrLOD_t lodmax, Gr
+ 			size <<= 1;
+ 			break;
+ 	}
+-	return size;
++	return (size + (1 << TextureUnit) - 1) & ~((1 << TextureUnit) - 1);
+ }
+ REALIGN STDCALL void grTexClampMode(GrChipID_t tmu, GrTextureClampMode_t s_clampmode, GrTextureClampMode_t t_clampmode)
+ {
+@@ -1097,7 +1352,7 @@ REALIGN STDCALL void grTexCombineFunction(GrChipID_t tmu, GrTextureCombineFnc_t
+ }
+ REALIGN STDCALL void grTexDownloadMipMap(GrChipID_t tmu, uint32_t startAddress, uint32_t evenOdd, GrTexInfo *info)
+ {
+-	TextureInfo *ti = &g_textures[startAddress >> 2];
++	TextureInfo *ti = &g_textures[startAddress >> TextureUnit];
+ 	ti->data = &g_textureMem[startAddress];
+ 	ti->palette = NULL;
+ 	ti->fmt = info->format;
+@@ -1161,11 +1416,12 @@ REALIGN STDCALL void grTexMipMapMode(GrChipID_t tmu, GrMipMapMode_t mode, BOOL l
+ }
+ REALIGN STDCALL void grTexSource(GrChipID_t tmu, uint32_t startAddress, uint32_t evenOdd, GrTexInfo *info)
+ {
+-	TextureInfo *ti = &g_textures[startAddress >> 2];
+-	drawTriangles();
+-	glBindTexture(GL_TEXTURE_2D, ti->id);
++	TextureInfo *ti = &g_textures[startAddress >> TextureUnit];
++	g_texture = ti->id;
+ 	if (info->format == GR_TEXFMT_P_8 && g_palette && ti->palette != g_palette)
+ 	{
++		drawTriangles();
++		glBindTexture(GL_TEXTURE_2D, ti->id);
+ 		// Update only when palette or texture changes (let's assume every palette has different pointer)
+ 		// When texture changes, palette is NULL
+ 		uint8_t *data = ti->data;
+@@ -1177,6 +1433,7 @@ REALIGN STDCALL void grTexSource(GrChipID_t tmu, uint32_t startAddress, uint32_t
  			g_tmpTexture[i] = ((value >> 16) & 0x000000FF) | ((value << 16) & 0x00FF0000) | (value & 0xFF00FF00);
  		}
  		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_tmpTexture);

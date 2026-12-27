@@ -35,6 +35,15 @@ int wall_road_offset;           /* what the game would have stored as the distan
 
 static Wall walls[WALLS];
 static int count, loaded = -1;
+
+/* Walls by place, so that a check looks only at those nearby: squares of 32 m, repeating every 64 squares. A square
+ * lists, in order, every wall within NEAR of it. */
+#define SQUARE 32.0f
+#define SQUARES 64
+#define NEAR 22.0f              /* more than JUMP both ways */
+#define ENTRIES 40000
+static unsigned short entry[ENTRIES], all[WALLS];
+static int first[SQUARES * SQUARES + 1], sorted;
 static Place places[CARS];
 static unsigned char point[36];
 
@@ -42,6 +51,57 @@ static signed char byte(float v) { return (signed char)(int)(v * 127 + (v > 0 ? 
 static float fixed(const char *p) { return *(const int *)p / 65536.0f; }
 
 static float car_y(const char *car) { return fixed(car + 0xA0) + fixed(car + 0xAC) / 32; }
+
+static int square(float v) { return (int)(v / SQUARE + 4096.0f); }
+
+static void sort_walls(void)
+{
+    int i, pass, n, a, b, x0, x1, z0, z1;
+
+    sorted = 0;
+    memset(first, 0, sizeof first);
+    for (pass = 0; pass < 2; ++pass) {          /* count, then fill from the back */
+        for (i = count - 1; i >= 0; --i) {
+            const Wall *w = &walls[i];
+            float ex = w->x + w->dx * w->length, ez = w->z + w->dz * w->length;
+            all[i] = i;
+            x0 = square((w->x < ex ? w->x : ex) - NEAR);
+            x1 = square((w->x < ex ? ex : w->x) + NEAR);
+            z0 = square((w->z < ez ? w->z : ez) - NEAR);
+            z1 = square((w->z < ez ? ez : w->z) + NEAR);
+            if (x1 - x0 >= SQUARES || z1 - z0 >= SQUARES)
+                return;
+            for (a = z0; a <= z1; ++a)
+                for (b = x0; b <= x1; ++b) {
+                    int *f = &first[(a & (SQUARES - 1)) * SQUARES + (b & (SQUARES - 1))];
+                    if (pass)
+                        entry[--*f] = i;
+                    else
+                        ++*f;
+                }
+        }
+        if (!pass) {
+            for (i = n = 0; i <= SQUARES * SQUARES; ++i)
+                first[i] = n += first[i];
+            if (n > ENTRIES)
+                return;
+        }
+    }
+    sorted = 1;
+}
+
+/* The walls within NEAR of a place, or all of them. */
+static const unsigned short *near_walls(float x, float z, int *n)
+{
+    int k;
+    if (!sorted) {
+        *n = count;
+        return all;
+    }
+    k = (square(z) & (SQUARES - 1)) * SQUARES + (square(x) & (SQUARES - 1));
+    *n = first[k + 1] - first[k];
+    return &entry[first[k]];
+}
 
 static void load(int track, const char *folder)
 {
@@ -72,6 +132,7 @@ static void load(int track, const char *folder)
             count = i;
     }
     fclose(f);
+    sort_walls();
 }
 
 /* Does the way from (x0, z0) to (x1, z1) go through the wall from the road side? */
@@ -90,9 +151,13 @@ static int crosses(const Wall *w, float x0, float z0, float x1, float z1)
 /* Can (x1, z1) be reached from (x0, z0) without going through a wall? */
 static int open_way(float x0, float z0, float x1, float z1)
 {
-    int i;
-    for (i = 0; i < count; ++i)
-        if (crosses(&walls[i], x0, z0, x1, z1))
+    const float dx = x1 - x0, dz = z1 - z0;
+    const unsigned short *list = all;
+    int i, n = count;
+    if (dx * dx + dz * dz < 4 * NEAR * NEAR)
+        list = near_walls((x0 + x1) / 2, (z0 + z1) / 2, &n);
+    for (i = 0; i < n; ++i)
+        if (crosses(&walls[list[i]], x0, z0, x1, z1))
             return 0;
     return 1;
 }
@@ -104,7 +169,8 @@ const int *camera_place(const char *car, const int *camera, int track, const cha
     static int place[3];
     const float cx = fixed(car + 0x9C), cz = fixed(car + 0xA4);
     float x = camera[0] / 65536.0f, z = camera[2] / 65536.0f, x0 = x, z0 = z, moved;
-    int i, turn;
+    const unsigned short *list;
+    int i, n, turn;
 
     if (track != loaded)
         load(track, folder);
@@ -113,8 +179,9 @@ const int *camera_place(const char *car, const int *camera, int track, const cha
     for (turn = 0; turn < 4; ++turn) {
         const Wall *hit = 0;
         float most = 0.01f, px = 0, pz = 0;
-        for (i = 0; i < count; ++i) {
-            const Wall *w = &walls[i];
+        list = near_walls(x, z, &n);
+        for (i = 0; i < n; ++i) {
+            const Wall *w = &walls[list[i]];
             float t = (x - w->x) * w->dx + (z - w->z) * w->dz, s = (z - w->z) * w->dx - (x - w->x) * w->dz, d, push;
             if (t < -JUMP || t > w->length + JUMP || s >= CAMERA_GAP || s < -JUMP)
                 continue;
@@ -162,6 +229,28 @@ const int *camera_place(const char *car, const int *camera, int track, const cha
     return place;
 }
 
+/* The flight to the grid (see make_start_camera.py) is stored as distances from the third road point behind the line. The
+ * game adds them to the place of the player's car, which can be further on and to one side, and the flight then misses the
+ * road. This holds it to the road far away and leads it over to the car on the way. offset: 16.16, changed in place. */
+#define FLIGHT_CAR 6.0f
+#define FLIGHT_ROAD 96.0f
+
+void flight_place(const char *car, int *offset, const char *points, int point_count, int backward, int track, const char *folder)
+{
+    const float x = offset[0] / 65536.0f, z = offset[2] / 65536.0f;
+    const int *point = (const int *)(points + 36 * (backward ? 3 : point_count - 3)), *place = (const int *)(car + 0x9C);
+    float a = (sqrtf(x * x + z * z) - FLIGHT_CAR) / (FLIGHT_ROAD - FLIGHT_CAR);
+    int i;
+
+    if (track != loaded)
+        load(track, folder);
+    if (!count || a <= 0)
+        return;
+    a = a > 1 ? 1 : a * a * (3 - 2 * a);
+    for (i = 0; i < 3; ++i)
+        offset[i] += (int)((point[i] - place[i]) * a);
+}
+
 /* Returns a stand-in for the road point `node`: on the wall the car is touching, or with its walls out of reach.
  * 0 if the track has no .WAL file. */
 const unsigned char *car_wall(const char *car, const unsigned char *node, int track, const char *folder)
@@ -172,7 +261,8 @@ const unsigned char *car_wall(const char *car, const unsigned char *node, int tr
     const float reach = sqrtf(half_width * half_width + half_length * half_length) + GAP;
     const Wall *hit = 0;
     Place *place = 0;
-    int i, k, kind = 0, behind = 0;
+    const unsigned short *list;
+    int i, n, k, kind = 0, behind = 0;
 
     if (track != loaded)
         load(track, folder);
@@ -191,8 +281,9 @@ const unsigned char *car_wall(const char *car, const unsigned char *node, int tr
         place->z = z0;
     }
 
-    for (i = 0; i < count; ++i) {
-        const Wall *w = &walls[i];
+    list = near_walls(x, z, &n);
+    for (i = 0; i < n; ++i) {
+        const Wall *w = &walls[list[i]];
         float t = (x - w->x) * w->dx + (z - w->z) * w->dz, s = (z - w->z) * w->dx - (x - w->x) * w->dz;
         float across, along, deep, lo[2], hi[2];
         int now;

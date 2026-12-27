@@ -5,9 +5,10 @@
 
 Writes TR<number>00A.CAN, and TR<number>00B.CAN for backward races (see start_camera in tracks.asm).
 
-A .CAN file is a header (size, unknown, 51 frames, 6) and 20 bytes per frame: position as three 16.16 numbers, added to
-the place of the car on the grid along the map's x, y and z, then a quaternion of length 0.5 as four 1.15 numbers. The quaternion turns map
-(x, z, y) into the camera's (right, up, back).
+A .CAN file is a header (size, unknown, 51 frames, 6) and 20 bytes per frame: position as three 16.16 numbers, along the
+map's x, y and z, then a quaternion of length 0.5 as four 1.15 numbers. The game adds the position to the place of the
+car on the grid; flight_place in walls.c holds the far part to the road instead. The quaternion turns map (x, z, y) into
+the camera's (right, up, back).
 """
 import json
 import struct

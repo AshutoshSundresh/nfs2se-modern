@@ -8,7 +8,7 @@ TRACK equ 0x1113490             ; number of the track being raced
 
     dd idx_to_num, num_to_idx, logo_x, stats_name, prh_name, info_lang, info_level, race_name
     dd race_traffic, menu_traffic, menu2_traffic, traffic_label, tuning, start_camera, traffic_car
-    dd ground_search, ground_next, ground_previous
+    dd ground_search, ground_next, ground_previous, col_name, fog
 
 ; 0x40c887: ax = menu index -> ax = track number
 idx_to_num:
@@ -22,7 +22,7 @@ idx_to_num:
 
 ; 0x41f460: eax = track number -> eax = menu index
 num_to_idx:
-    cmp eax, 9
+    cmp eax, LAST_NUMBER
     jbe .ok
     xor eax, eax
 .ok:
@@ -237,10 +237,12 @@ fmt3        db "%s%s%s", 0
 fmtb        db "%sb%s%s", 0
 
 ; 0x442667: pushes the name format of the flight to the grid. esi = track number.
-; Track BACKWARD_START has another one for backward races, where the road behind the grid is different.
+; Tracks in backward_starts have another one for backward races, where the road behind the grid is different.
 start_camera:
-    cmp esi, BACKWARD_START
-    jne .usual
+    cmp esi, 15
+    ja .usual
+    cmp byte [backward_starts + esi], 0
+    je .usual
     cmp dword [0x1113F08], 0        ; backward
     je .usual
     push .backward
@@ -249,6 +251,23 @@ start_camera:
     push 0x4AA8FD                   ; "%s%02da.can"
     jmp 0x44266C
 .backward: db "%s%02db.can", 0
+
+; 0x44a74e: eax = extension of the track's geometry file, which also lists its pictures.
+; Tracks in backward_signs have another one for backward races, with their arrow signs turned round.
+col_name:
+    mov eax, [TRACK]
+    cmp eax, 15
+    ja .usual
+    cmp byte [backward_signs + eax], 0
+    je .usual
+    cmp dword [0x1113F08], 0        ; backward
+    je .usual
+    mov eax, .backward
+    jmp 0x44A753
+.usual:
+    mov eax, 0x4AAB90               ; ".col"
+    jmp 0x44A753
+.backward: db "b.col", 0
 
 ; The search for the ground patch under a point takes the patches of a road point as one strip: each shares an edge with the
 ; one before, so only its two new corners are read, and the search stops once the patches lead away from the point.
@@ -295,3 +314,12 @@ ground_previous:
     push ebp
     sub esp, 4
     jmp 0x44BEAF
+
+; 0x42fbf3: ebx = track number -> eax = colour that distant things fade to
+fog:
+    mov eax, 0xFF848284
+    cmp ebx, 15
+    ja .done
+    mov eax, [fogs + ebx*4]
+.done:
+    jmp 0x42FBF8

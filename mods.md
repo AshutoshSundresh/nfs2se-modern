@@ -15,8 +15,9 @@ that mod, so it also removes the ones applied after it.
 | `showcase` | Adds the three cars to the Showcase |
 | `crashfix` | Fixes a rare crash while a race loads |
 | `fullgrid-traffic` | Lets you turn traffic on in full grid races |
-| `bigger-grid` | Full grids of 12 cars, with 16 MB of texture memory |
-| `new-track` | Adds Raceway (track 9) and Dolphin Cove (track 1), with exact walls and a traffic list for tracks that have them |
+| `bigger-grid` | Full grids of 12 cars |
+| `new-track` | Adds Raceway (track 9), Dolphin Cove (track 1) and Metropolis (track 10), with exact walls and a traffic list for tracks that have them. Raises the limits on textures and things to knock over |
+| `smooth-motion` | Draws up to the screen's refresh rate instead of 64 frames a second |
 
 Two are part of the source instead:
 
@@ -61,6 +62,7 @@ Run these yourself, with `apply`, `revert` or `status`.
   16 are part of the data multiplayer and replays share.
 - Car numbers 0-14 are the stock cars, 15 is the M12, 16 is the EB110 and 17 is the Chiron. 18 and up are traffic.
 - The Showcase has room for 15 cars, and all 15 are used.
-- Track numbers stop at 9. From 10, two tables run into other data and would have to move.
+- Track numbers go up to 15. 1, 9 and 10 are the added tracks.
+- Races over a network are drawn at 64 frames a second, without `smooth-motion`.
 - The patch scripts use fixed addresses. If you add or remove code in `NFS2SE.asm`, the addresses after it move, and
   the scripts stop with an error instead of patching the wrong place.

@@ -4,7 +4,6 @@
     python mods/bigger-grid/patch_bigger_grid.py apply|revert|status [--exe FILE]
 
   * Grid: 8 -> 12 cars. Class A, B and C fill the extra places with cars of their own class.
-  * Texture memory: 2 MB -> 16 MB, in a new section. Twelve liveries do not fit in the stock buffer.
   * Cars: 16 -> 32 slots in the tables that hold every racer, traffic car, and track object or parked car.
   * Race setup has 16 entries for racers and traffic, and multiplayer and replays share them. Traffic gets the
     entries the racers leave: 4 cars with a full grid. The stock game writes 10 and overwrites the grid order.
@@ -16,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.pe import BSS_SECTION, jmp, run, u32  # noqa: E402
 
-SECTION = b".texbig"
+SECTION = b".cars"
 GRID = 12                       # you and 11 opponents
 DRIVERS = 16                    # racers and traffic
 CAR_SIZE = 0x684
@@ -44,10 +43,6 @@ AI_RESET = 0x43E530             # number of entries cleared in a table with room
 TASK_LISTS, TASKS = (0x4720CB, 0x4720DB), 256           # a car adds up to 9 tasks to two lists of 144
 TRAFFIC_COUNT = 0x40B9B3        # mov edi, 11 ; or 10 with an opponent. esi = racers
 
-TEXTURE_MEMORY, TEXTURE_LIST = 0x4CF160, 0x6CF180
-OLD_SIZE, NEW_SIZE = 0x200000, 0x1000000
-LIST_ENTRY = 0x14               # one per 4 bytes of texture memory
-
 
 def replace_pointer(pe, old, new, count):
     if pe.d.count(u32(old)) != count:
@@ -56,7 +51,7 @@ def replace_pointer(pe, old, new, count):
 
 
 def more_cars(pe):
-    memory = pe.add_section(b".cars", None, BSS_SECTION, sum(size for _, size, _ in CAR_TABLES) * SLOTS)
+    memory = pe.add_section(SECTION, None, BSS_SECTION, sum(size for _, size, _ in CAR_TABLES) * SLOTS)
     for old, size, uses in CAR_TABLES:
         for offset, count in uses.items():
             replace_pointer(pe, old + offset, memory + offset, count)
@@ -79,23 +74,8 @@ def more_cars(pe):
     pe.write(pe.find(bytes.fromhex("bbd3020000ba304e0000"), "car copy") + 6, u32(DRIVERS * CAR_SIZE))
 
 
-def grow_texture_memory(pe):
-    memory = pe.add_section(SECTION, None, BSS_SECTION, NEW_SIZE + NEW_SIZE // 4 * LIST_ENTRY)
-    entries = memory + NEW_SIZE
-    old_end = TEXTURE_LIST + OLD_SIZE // 4 * LIST_ENTRY
-    new_end = entries + NEW_SIZE // 4 * LIST_ENTRY
-    replace_pointer(pe, TEXTURE_MEMORY, memory, 1)
-    for field, count in ((0, 4), (4, 2), (8, 1), (16, 2)):
-        replace_pointer(pe, TEXTURE_LIST + field, entries + field, count)
-    replace_pointer(pe, old_end + 16, new_end + 16, 2)
-    # cmp ebx, end: matched with its opcode, an unrelated variable has the same address
-    pe.write(pe.find(b"\x81\xFB" + u32(old_end), "texture list end") + 2, u32(new_end))
-    pe.write(pe.find(b"\xB8" + u32(OLD_SIZE) + b"\xC2\x04\0", "texture size") + 1, u32(NEW_SIZE))
-
-
 def patch(pe, exe):
     more_cars(pe)
-    grow_texture_memory(pe)
     # cars 7 and up in a class list are bonus cars: wrap to 0-6 instead of stopping at 10
     site = pe.find(bytes.fromhex("83fe0a7e05be0a000000"), "class list")
     pe.write(site, bytes.fromhex("83e60783fe07750231f6"))   # and esi, 7 ; cmp esi, 7 ; jne +2 ; xor esi, esi

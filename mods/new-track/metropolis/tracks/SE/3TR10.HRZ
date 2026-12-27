@@ -1,0 +1,29 @@
+/* Cloud dome offset */
+-100, 250,
+/* Black horizon flag */
+0,
+/* Mirror flag */
+1,
+/* Radius of the horizon */
+1500,
+/* Rotation of the horizon in degrees */
+49,
+/* Distance to the horizon for flat projection */
+1000,
+/* Base of the shaded area (world height) */
+-750,
+/* Height of the shaded area (from the base) */
+1250,
+/* Where earth meets sky (from the base) */
+750,
+/* Top and bottom of the horizon picture (from the base) */
+975,
+575,
+/* Earth colour at the top, then at the base */
+61,60,78,
+61,60,78,
+/* Sky colour at the top */
+50,52,112,
+/* Sky colour at the base, at the sun and opposite it */
+255,150,96,
+176,116,150,

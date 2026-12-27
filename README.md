@@ -1,12 +1,12 @@
 # Need For Speed II SE mods
 
-Adds three cars, two tracks and a set of fixes to Need For Speed II SE (1997):
+Adds three cars, three tracks and a set of fixes to Need For Speed II SE (1997):
 
 - **Vector M12**, **Bugatti EB110 SS** and **Bugatti EB 18/3 Chiron**, each with its own Showcase page
-- **Raceway** and **Dolphin Cove**, two more tracks, with AI made for them
+- **Raceway**, **Dolphin Cove** and **Metropolis**, three more tracks, with AI made for them
 - **Class D**, opponents in the three bonus cars
 - 12-car grids, with traffic
-- more car colours, denser tyre smoke, a sharper renderer
+- more car colours, denser tyre smoke, a sharper renderer, frame rates above 64
 
 [mods.md](mods.md) lists every mod.
 
@@ -26,7 +26,7 @@ Adds three cars, two tracks and a set of fixes to Need For Speed II SE (1997):
 
 ```sh
 bash setup.sh                   # gets the compiler, SDL2, NFSIISE and the Python packages
-python mods/install_data.py     # adds the cars, pictures, sounds and track
+python mods/install_data.py     # adds the cars, pictures, sounds and tracks
 bash _toolchain/build.sh        # builds the exe and applies the exe mods
 ```
 
@@ -49,5 +49,5 @@ If the game is somewhere else, set `NFS2_DIR` to its folder.
 ## Credits
 
 The exe is built on [NFSIISE](https://github.com/zaps166/NFSIISE) by zaps166. [Raceway](mods/new-track/raceway/CREDITS.md),
-[Dolphin Cove](mods/new-track/dolphin-cove/CREDITS.md), the [EB110](mods/eb110/CREDITS.md) and the
+[Dolphin Cove](mods/new-track/dolphin-cove/CREDITS.md), [Metropolis](mods/new-track/metropolis/CREDITS.md), the [EB110](mods/eb110/CREDITS.md) and the
 [Chiron](mods/eb183/CREDITS.md) have their own credits.

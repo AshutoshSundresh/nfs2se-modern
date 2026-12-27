@@ -1,10 +1,11 @@
-; Lets the game's wall check (0x46ab64) use car_wall in walls.c, and the chase camera (0x44d38a) use camera_place.
+; Lets the game's wall check (0x46ab64) use car_wall in walls.c, the chase camera (0x44d38a) use camera_place, and the
+; flight to the grid (0x44ee38) use flight_place.
 ; ecx is the car all through the wall check.
 ; patch_track.py reads the address list at the start.
 bits 32
 org CODE_VA
 
-    dd enter, offset, left, right, frame, forward, camera
+    dd enter, offset, left, right, frame, forward, camera, flight
 
 ; 0x46ab8e: edx = the car's road point
 enter:
@@ -98,5 +99,28 @@ camera:
     xor edx, edx
     mov dx, [eax+0x1C]
     jmp 0x44D3FA
+
+; 0x44ef12: eax = the car, [esp+0x7C] = the camera's distance from it, ebp = offset of the camera's record
+flight:
+    cmp dword [ebp+0x4AEEFB], 0     ; which camera file: 0 is the flight to the grid
+    jne .stock
+    push eax
+    push ecx
+    lea ecx, [esp+0x84]
+    push dword [FOLDER]
+    push dword [TRACK]
+    push dword [BACKWARD]
+    push dword [POINT_COUNT]
+    push dword [NODES]
+    push ecx
+    push eax
+    call FLIGHT_PLACE
+    add esp, 28
+    pop ecx
+    pop eax
+.stock:
+    mov edx, [esp+0x7C]
+    mov eax, [eax+0x9C]
+    jmp 0x44EF1C
 
 point: dd 0

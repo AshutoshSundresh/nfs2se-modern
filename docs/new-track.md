@@ -1,7 +1,7 @@
 # Adding a track
 
-The stock game leaves track numbers 1 and 9 free. Raceway uses 9 and Dolphin Cove uses 1. To replace one, make a copy
-of its folder in `mods/new-track` and change its entry in `TRACKS` in `install_track.py`.
+Raceway has track number 9, Dolphin Cove 1 and Metropolis 10. Numbers 11 to 15 are free. Make a copy of one of their
+folders in `mods/new-track` and add it to `TRACKS` in `install_track.py`.
 
 1. **Track files.** Put them in `tracks/`, laid out as in `GAMEDATA/TRACKS`, with the track number in each name
    changed to yours (`TR02.TRK` becomes `TR09.TRK`). Anything missing is copied from Outback.
@@ -24,10 +24,11 @@ of its folder in `mods/new-track` and change its entry in `TRACKS` in `install_t
 4. **`track.json`.** Name, track number, lap length, difficulty (`level`), the traffic (4 to 11 vehicle codes, such as
    `BMW5`, or `false` for none), and the short names of its picture files (`files`) and menu badge (`badge`). Each track
    needs its own short names.
+   `fog` (optional) is the colour distant things fade to in the mirror, such as `80586E`.
 5. **`sky.png`** (optional). A 64x64 cloud picture.
 6. Run `python mods/install_data.py` and `bash _toolchain/build.sh`.
 
-Optional extras, which Dolphin Cove has:
+Optional extras, which Dolphin Cove and Metropolis have:
 
 - **Exact walls** (`tracks/SE/TR<number>.WAL`). The stock game keeps one left and one right wall distance per road
   point, which cannot describe side roads or islands. This file lists the walls as lines instead; the format is at the
@@ -36,9 +37,14 @@ Optional extras, which Dolphin Cove has:
 - **Ground.** The game takes the height from the plane through a ground patch's first corner with its stored normal, so every
   patch has to be flat. The patches of a road point can be in any order on an added track.
 - **Flight to the grid.** `python mods/new-track/make_start_camera.py <track>` makes one that comes down the road from
-  behind the cars. Set `backward_start` in `track.json` so that backward races use their own (one track at most).
+  behind the cars. Backward races keep the game's circling camera.
+- **Arrow signs for backward races.** Set `backward_signs` in `track.json` and add `tracks/SE/TR<number>B.COL`, a copy of
+  the `.COL` whose picture table has the arrows the other way round. Metropolis has this.
+- **Light.** Each corner of a panel in the `.TRK` can have its own brightness, in eight steps: three bits per corner in
+  the panel's second word.
 
-The patch also raises the memory the game sets aside for a race from 10 MB to 64 MB, for tracks with larger textures.
+The patch also raises the game's limits: 64 MB of memory for a race (was 10), 3200 textures per track (was 800), 8192
+loaded pictures (was 3000) and 1024 things to knock over (was 256). A `.QFS` can hold 16 MB unpacked.
 
 Default lap records are worked out from the AI speeds. Existing records are kept, so delete `race.stf` in
 `%APPDATA%\.nfs2se\stats` when you change tracks.

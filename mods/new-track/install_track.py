@@ -30,10 +30,11 @@ class Track:
         self.path = HERE / folder
         self.info = json.loads((self.path / "track.json").read_text())
         self.number = self.info["number"]
-        self.preview = f"trk{self.number}" if self.number > 8 else self.info["badge"] + "p"
+        self.preview = "trk9" if self.number == 9 else self.info["badge"] + "p"
 
 
-TRACKS = [Track("raceway"), Track("dolphin-cove")]      # in menu order; 1 and 9 are the only free track numbers
+TRACKS = [Track("raceway"), Track("dolphin-cove"), Track("metropolis")]     # in menu order
+LAST_NUMBER = max(t.number for t in TRACKS)     # the stock game's is 8; up to 15
 
 LOGO_CENTRE = (136, 98)
 BADGE_CENTRE = (548, 67)
@@ -41,8 +42,8 @@ LAST_TRACK_NAME = 71            # text record of the last stock track
 LANGS = ("engl", "germ", "fren", "span", "ital", "itly", "swed")
 MIN_TRK = 0x90000               # the loader hangs on .TRK files under 563200 bytes
 MAX_TRK = 0x113000
-FALLBACK = ["DATA/PC/SM0%d.DES", "PC/TR0%d.HRZ", "PC/TR0%d0.QFS", "PC/TR0%d0M.QFS",
-            "SE/TR0%d.DIS", "SE/TR0%d.HRZ", "SE/TR0%d.LGT", *(f"DATA/PC/TR0%d0{i}.CAN" for i in range(7))]
+FALLBACK = ["DATA/PC/SM%02d.DES", "PC/TR%02d.HRZ", "PC/TR%02d0.QFS", "PC/TR%02d0M.QFS",
+            "SE/TR%02d.DIS", "SE/TR%02d.HRZ", "SE/TR%02d.LGT", *(f"DATA/PC/TR%02d0{i}.CAN" for i in range(7))]
 
 
 def logo_width(track):
@@ -56,7 +57,7 @@ def install_tracks(track):
         if not (src / (f % number)).exists():
             shutil.copyfile(dst / (f % 2), dst / (f % number))
     sounds = GAME / "GAMEDATA/AUDIO/SFX/PC"
-    shutil.copyfile(sounds / "TRAMB02.BNK", sounds / f"TRAMB0{number}.BNK")
+    shutil.copyfile(sounds / "TRAMB02.BNK", sounds / f"TRAMB{number:02d}.BNK")
     for p in src.rglob("*"):
         if p.is_file():
             data = p.read_bytes()
@@ -66,11 +67,11 @@ def install_tracks(track):
                 data = data.ljust(MIN_TRK, b"\0")
             (dst / p.relative_to(src)).write_bytes(data)
     sky = track.path / "sky.png"
-    add_sky(dst / "SE/SKY.FSH", b"CLD%d" % number, Image.open(sky) if sky.exists() else None)
+    add_sky(dst / "SE/SKY.FSH", b"CLD%x" % number, Image.open(sky) if sky.exists() else None)
 
 
 def add_sky(path, name, picture):
-    """The game looks for CLD<track number>. Without a picture of its own, a track gets a copy of CLD2."""
+    """The game looks for CLD<track number in hexadecimal>. Without a picture of its own, a track gets a copy of CLD2."""
     d = path.read_bytes()
     ents = shpi.entries(d)
     at = dict(ents)
@@ -126,7 +127,7 @@ def install_records(track, index):
     """Default records: Pacific Spirit's, scaled by the AI speed model's lap times. Existing records are kept."""
     se, stats = GAME / "GAMEDATA/TRACKS/SE", GAME / "FEDATA/PC/STATS"
     number, name, files = track.number, track.info["name"], track.info["files"]
-    scale = lap_time(se / f"TR0{number}.COL") / lap_time(se / "TR04.COL")
+    scale = lap_time(se / f"TR{number:02d}.COL") / lap_time(se / "TR04.COL")
     lines = (stats / "PAC.SSF").read_bytes().split(b"\r\n")
     values = [k for k, l in enumerate(lines) if l.strip() and not l.lstrip(b'"').startswith(b"//")][1:]
     lines[0] = b'"// %s, Track %d"\t\t\t' % (name.encode(), number)
