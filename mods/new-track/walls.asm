@@ -1,16 +1,38 @@
 ; Lets the game's wall check (0x46ab64) use car_wall in walls.c, the chase camera (0x44d38a) use camera_place, and the
-; flight to the grid (0x44ee38) use flight_place.
+; flight to the grid (0x44ee38) use flight_place. The wall check also lets the car meet the cable cars, tram_hit in trams.c,
+; and the computer's drivers see them, tram_look.
 ; ecx is the car all through the wall check.
 ; patch_track.py reads the address list at the start.
 bits 32
 org CODE_VA
 
-    dd enter, offset, left, right, frame, forward, camera, flight
+    dd enter, offset, left, right, frame, forward, camera, flight, look
+
+; 0x43af76: eax = a car of the computer's, in the middle of scoring its lanes
+look:
+    push eax
+    call SEE_CARS               ; the game's own look at the other cars
+    push ecx
+    push edx
+    push dword [esp+8]
+    call TRAM_LOOK
+    add esp, 4
+    pop edx
+    pop ecx
+    pop eax
+    ret
 
 ; 0x46ab8e: edx = the car's road point
 enter:
     push ecx
     push edx
+    push dword [FOLDER]         ; the cable cars first
+    push dword [TRACK]
+    push ecx
+    call TRAM_HIT
+    add esp, 12
+    mov edx, [esp]
+    mov ecx, [esp+4]
     push dword [FOLDER]
     push dword [TRACK]
     push edx

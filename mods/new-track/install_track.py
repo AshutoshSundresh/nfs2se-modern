@@ -6,10 +6,11 @@
 A track is a folder like raceway/:
   track.json   name, track number, length, difficulty, its traffic, and the names its pictures go by
   art/         the PNGs made by build_track_art.py
-  tracks/      TR<number>.* files, laid out as in GAMEDATA/TRACKS
+  tracks/      TR<number>.* files, laid out as in GAMEDATA/TRACKS; .xz files are unpacked
 Files a track does not include are copied from the game's track 2.
 """
 import json
+import lzma
 import shutil
 import struct
 import sys
@@ -33,7 +34,7 @@ class Track:
         self.preview = "trk9" if self.number == 9 else self.info["badge"] + "p"
 
 
-TRACKS = [Track("raceway"), Track("dolphin-cove"), Track("metropolis")]     # in menu order
+TRACKS = [Track("raceway"), Track("dolphin-cove"), Track("metropolis"), Track("yerba-buena")]     # in menu order
 LAST_NUMBER = max(t.number for t in TRACKS)     # the stock game's is 8; up to 15
 
 LOGO_CENTRE = (136, 98)
@@ -60,12 +61,14 @@ def install_tracks(track):
     shutil.copyfile(sounds / "TRAMB02.BNK", sounds / f"TRAMB{number:02d}.BNK")
     for p in src.rglob("*"):
         if p.is_file():
-            data = p.read_bytes()
+            data, name = p.read_bytes(), p.relative_to(src)
+            if p.suffix == ".xz":
+                data, name = lzma.decompress(data), name.with_suffix("")
             if p.suffix.upper() == ".TRK":
                 if len(data) > MAX_TRK:
                     raise SystemExit(f"{p.name} is over {MAX_TRK} bytes")
                 data = data.ljust(MIN_TRK, b"\0")
-            (dst / p.relative_to(src)).write_bytes(data)
+            (dst / name).write_bytes(data)
     sky = track.path / "sky.png"
     add_sky(dst / "SE/SKY.FSH", b"CLD%x" % number, Image.open(sky) if sky.exists() else None)
 

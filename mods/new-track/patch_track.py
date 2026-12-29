@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import text  # noqa: E402
-from lib.pe import assemble, compile_c, jmp, run, u32  # noqa: E402
+from lib.pe import assemble, call, compile_c, jmp, run, u32  # noqa: E402
 from install_track import LAST_NUMBER, LOGO_CENTRE, TRACKS, logo_width  # noqa: E402
 
 SECTION = b".trk9"
@@ -97,7 +97,17 @@ WALL_HOOKS = ((0x46AB8E, "895424448b6a0f"), (0x46AC86, "8991c0000000"), (0x46AE1
               (0x46AE74, "8b1584351101c1e00201d0"), (0x46B36B, "8d9918010000"), (0x46B392, "8b1584351101c1e30201da"),
               (0x44D3F4, "31d2668b501c"), (0x44EF12, "8b54247c8b809c000000"))
 WALL_DATA = {"NODES": 0x1113584, "POINT_COUNT": 0x1113580, "BACKWARD": 0x1113F08, "TRACK": 0x1113490,
-             "FOLDER": 0x1115160, "CAMERA_KEEP": 0x44D8A7}
+             "FOLDER": 0x1115160, "CAMERA_KEEP": 0x44D8A7, "SEE_CARS": 0x43C7B7}
+SEE_CARS_CALL = 0x43AF76         # where the computer scores the lanes for one of its cars
+# scenery.c: the call that lists the track for one view, the routine it calls, and what the game keeps
+SCENERY_CALL, DRAW_TRACK = 0x4497EB, 0x448E52
+MAP_CALL, FILL_MAP = 0x4635FB, 0x479391        # the driver's map gets its 128 points
+AIM_CALL, AIM = 0x43A93E, 0x43A13E              # the speed one of the computer's drivers aims for; eax = car
+CAR_LIGHT_CALL, SET_LIGHT = 0x46CBBA, 0x47F10E    # a car takes the brightness of the road under it; ebp = car
+SCENERY_DATA = (0x4AE6EF, 0x4AE6F3, 0x4AE6F7, 0x4AE6FB,         # scale and centre, x and y
+                0x10F3AF0, 0x10F3AF4, 0x10F3AFC, 0x10F3B0C,         # the view's left, top, right and bottom
+                0x1113490, 0x1115160,                               # track, folder
+                0x46F9BE, 0x470DC3, 0x10EE21C)                      # see Game in scenery.c
 WALL_SECTION = b".walls"
 CODES, FIRST_TRAFFIC, TYPES = 0x4AFC2F, 18, 56     # file name code per car, 8 bytes apart; traffic follows the cars
 TRAFFIC_COUNT = range(4, 12)    # a race picks four different ones, and the game keeps track of up to 11
@@ -232,13 +242,46 @@ def walls(pe, exe):
     here, va = Path(__file__).parent, pe.next_va()
     code, at = compile_c(here / "walls.c", va, exe)
     code = code.ljust((len(code) + 15) & ~15, b"\0")
-    hooks = assemble(here / "walls.asm", CODE_VA=va + len(code), **WALL_DATA,
+    city, trams = scenery(pe, exe, va + len(code))
+    code += city.ljust((len(city) + 15) & ~15, b"\0")
+    hooks = assemble(here / "walls.asm", CODE_VA=va + len(code), **trams, **WALL_DATA,
                      **{n.upper(): at[n] for n in ("car_wall", "wall_frame", "wall_road_offset", "camera_place",
                                                     "flight_place")})
-    for (site, old), target in zip(WALL_HOOKS, struct.unpack_from(f"<{len(WALL_HOOKS)}I", hooks)):
+    *targets, look = struct.unpack_from(f"<{len(WALL_HOOKS) + 1}I", hooks)
+    pe.write(SEE_CARS_CALL, call(SEE_CARS_CALL, look), call(SEE_CARS_CALL, WALL_DATA["SEE_CARS"]))
+    for (site, old), target in zip(WALL_HOOKS, targets):
         old = bytes.fromhex(old)
         pe.write(site, jmp(site, target, len(old)), old)
-    pe.add_section(WALL_SECTION, code + hooks)
+    # one section for both: the exe's header has no room for more
+    pe.add_section(WALL_SECTION, code + hooks, 0xE0000060)
+
+
+def scenery(pe, exe, va):
+    code, at = compile_c(Path(__file__).with_name("scenery.c"), va, exe)
+    code = code.ljust((len(code) + 15) & ~15, b"\0")
+    data = va + len(code)
+    code += b"".join(map(u32, SCENERY_DATA))
+    entry = va + len(code)
+    code += b"\x60\x68" + u32(data) + b"\x50"                                          # pusha ; push data ; push eax, the camera
+    code += call(va + len(code), at["scenery_view"]) + b"\x83\xc4\x08\x61"             # add esp, 8 ; popa
+    code += jmp(va + len(code), DRAW_TRACK)
+    pe.write(SCENERY_CALL, call(SCENERY_CALL, entry), call(SCENERY_CALL, DRAW_TRACK))
+    entry = va + len(code)
+    code += call(entry, FILL_MAP) + b"\x60"                                             # pusha
+    code += call(va + len(code), at["map_points"]) + b"\x61\xc3"                       # popa ; ret
+    pe.write(MAP_CALL, call(MAP_CALL, entry), call(MAP_CALL, FILL_MAP))
+    entry = va + len(code)
+    code += call(entry, SET_LIGHT) + b"\x60"                                            # pusha
+    code += b"\xFF\x35" + u32(WALL_DATA["FOLDER"]) + b"\xFF\x35" + u32(WALL_DATA["TRACK"]) + b"\x55"    # push folder, track, car
+    code += call(va + len(code), at["car_light"]) + b"\x83\xc4\x0c\x61\xc3"            # add esp, 12 ; popa ; ret
+    pe.write(CAR_LIGHT_CALL, call(CAR_LIGHT_CALL, entry), call(CAR_LIGHT_CALL, SET_LIGHT))
+    entry = va + len(code)
+    added = sum(1 << t.number for t in TRACKS)
+    code += b"\x50" + call(entry + 1, AIM) + b"\x59\x52\x51"                         # push eax ; call ; pop ecx, the car ; push edx, ecx
+    code += b"\x68" + u32(added) + b"\xFF\x35" + u32(WALL_DATA["TRACK"]) + b"\x50\x51"      # push added, track, speed, car
+    code += call(va + len(code), at["chase_limit"]) + b"\x83\xc4\x10\x59\x5a\xc3"     # add esp, 16 ; pop ecx, edx ; ret
+    pe.write(AIM_CALL, call(AIM_CALL, entry), call(AIM_CALL, AIM))
+    return code, {"TRAM_HIT": at["tram_hit"], "TRAM_LOOK": at["tram_look"]}
 
 
 if __name__ == "__main__":

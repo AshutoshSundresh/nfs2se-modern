@@ -13,10 +13,10 @@ that mod, so it also removes the ones applied after it.
 | `mclaren-colors` | 35 colours for the McLaren F1, 20 for the Ferrari F355, 8 each for the M12 and the EB110, 1 for the Chiron |
 | `roster` | Adds the Vector M12 (car 15), Bugatti EB110 (16) and Bugatti EB 18/3 Chiron (17): menus, driving, sound, collisions, smooth reflections, the EB110's moving wing. Ranks them with the stock cars in the car select graph. Gives parked cars full models |
 | `showcase` | Adds the three cars to the Showcase |
-| `crashfix` | Fixes a rare crash while a race loads |
+| `crashfix` | Fixes a rare crash while a race loads and one in the sound mixer |
 | `fullgrid-traffic` | Lets you turn traffic on in full grid races |
 | `bigger-grid` | Full grids of 12 cars |
-| `new-track` | Adds Raceway (track 9), Dolphin Cove (track 1) and Metropolis (track 10), with exact walls and a traffic list for tracks that have them. Raises the limits on textures and things to knock over |
+| `new-track` | Adds Raceway (track 9), Dolphin Cove (track 1), Metropolis (track 10) and Yerba Buena (track 11, San Francisco with cable cars), with exact walls and a traffic list for tracks that have them. Raises the limits on textures and things to knock over |
 | `smooth-motion` | Draws up to the screen's refresh rate instead of 64 frames a second |
 
 Two are part of the source instead:

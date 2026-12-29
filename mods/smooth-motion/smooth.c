@@ -41,6 +41,8 @@ static unsigned tick_start, clock_start_set;
 static unsigned long long clock_start;
 static double clock_rate;                   /* counts per ms, 0 until measured */
 
+static float *behind;                       /* for things that find their own place: steps behind the latest one */
+
 static void draw(void)
 {
     int a = MENU, c = DRAW;
@@ -127,13 +129,14 @@ static void blend(float part)
     }
 }
 
-void smooth_frame(char **cars)
+void smooth_frame(char **cars, float *tell)
 {
     const int steps = STEPS - last_step;
     float time, late, part;
     int i;
 
     car_list = cars;
+    behind = tell;
     if (PLAYERS > 1 || (!steps && !SKIP_DRAW)) {        /* a network race, or paused */
         ready = 0;
         if (!SKIP_DRAW)
@@ -176,7 +179,11 @@ void smooth_frame(char **cars)
     }
     get(live);
     blend(part);
+    if (behind)
+        *behind = span * (1 - part);
     draw();
+    if (behind)
+        *behind = 0;
     for (i = 0; i < CARS + CAMERAS; ++i)
         if (live[i].what)
             put(i, live[i].v);
