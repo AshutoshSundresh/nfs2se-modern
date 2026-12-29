@@ -1,9 +1,10 @@
 # Need For Speed II SE mods
 
-Adds three cars, three tracks and a set of fixes to Need For Speed II SE (1997):
+Adds three cars, four tracks and a set of fixes to Need For Speed II SE (1997):
 
 - **Vector M12**, **Bugatti EB110 SS** and **Bugatti EB 18/3 Chiron**, each with its own Showcase page
 - **Raceway**, **Dolphin Cove**, **Metropolis** and **Yerba Buena**, four more tracks, with AI made for them
+- **Pacific Spirit** remastered: sharper textures, sunlight and shadows, and a whole coast around the road
 - **Class D**, opponents in the three bonus cars
 - 12-car grids, with traffic
 - more car colours, denser tyre smoke, a sharper renderer, frame rates above 64
