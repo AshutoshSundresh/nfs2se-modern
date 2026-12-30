@@ -45,8 +45,11 @@ Optional extras:
   the panel's second word. The game also makes a car as bright as the panel under it. A track with its own scenery
   (`.CTY`) needs a `.SHD` file for that, see `shade.c`; without one its cars are never in the shade.
 - **Detailed scenery** (`.CTY`, `.PIC`, `.PI2`, `.LIT`). Triangles, repeating pictures and one sheet of light, drawn by the
-  graphics card instead of the panels in the `.TRK`. The format is in `scenery.c`. Yerba Buena and
-  the remastered stock tracks have this.
+  graphics card instead of the panels in the `.TRK`. The format is in `scenery.c`. The four
+  added tracks and the remastered stock tracks have this.
+- **Signs in mirrored and backward races** (`.MIR`). Lettering that reads right in a mirrored race, and arrows on walls that
+  point the other way in a backward race, on a track with detailed scenery. The format is in `signs.c`. Signs that can be
+  knocked over are in the mirrored pictures, `TR<number>0M.QFS`.
 - **Cable cars** (`.TRM`). They ride up and down rails, and can be knocked off them. The format is in `trams.c`.
 
 On an added track the second byte of each pair in `.QAS`/`.QPS` is a top speed in m/s for the computer's drivers

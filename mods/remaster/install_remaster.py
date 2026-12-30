@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the remastered scenery of the stock tracks: Pacific Spirit and North Country.
+"""Install the remastered scenery of the stock tracks: Proving Grounds, Pacific Spirit and North Country.
 
     python mods/remaster/install_remaster.py [apply|revert]
 
@@ -19,6 +19,9 @@ SE = GAME / "GAMEDATA/TRACKS/SE"
 # Per track: file number, name, folder, a picture with nothing on it, and the signs and moving things that the game
 # still draws, given as picture numbers or as places in the list of textures
 TRACKS = (
+    (0, "Proving Grounds", "proving-grounds", 150, set(), {
+        14, *range(166, 169), 172, 175, *range(182, 185), 212, 224, *range(272, 274), 278,
+        *range(285, 287), *range(288, 321)}),
     (3, "Pacific Spirit", "pacific-spirit", 8, {40, 41, 176, 179, *range(182, 196)}, set()),
     (5, "North Country", "north-country", 32, set(), {
         *range(47, 49), *range(67, 70), *range(89, 91), 109, *range(140, 154), *range(159, 166),

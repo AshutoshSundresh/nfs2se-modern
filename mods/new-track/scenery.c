@@ -121,6 +121,7 @@ GL(void, glGenBuffers, (GLsizei, GLuint *))
 GL(void, glDeleteBuffers, (GLsizei, const GLuint *))
 GL(void, glBindBuffer, (GLenum, GLuint))
 GL(void, glBufferData, (GLenum, GLsizeiptr, const void *, GLenum))
+GL(void, glBufferSubData, (GLenum, GLsizeiptr, GLsizeiptr, const void *))
 GL(GLuint, glCreateShader, (GLenum))
 GL(void, glShaderSource, (GLuint, GLsizei, const char *const *, const GLint *))
 GL(void, glCompileShader, (GLuint))
@@ -153,7 +154,7 @@ static int find_functions(void)
     FIND(glEnable) FIND(glDisable) FIND(glBlendFunc) FIND(glDepthMask) FIND(glCullFace) FIND(glScissor) FIND(glPolygonOffset) FIND(glGenTextures)
     FIND(glDeleteTextures) FIND(glBindTexture) FIND(glTexParameteri) FIND(glTexParameterf) FIND(glTexImage2D)
     FIND(glDrawElements) FIND(glDrawArrays)
-    FIND(glGenBuffers) FIND(glDeleteBuffers) FIND(glBindBuffer) FIND(glBufferData) FIND(glCreateShader)
+    FIND(glGenBuffers) FIND(glDeleteBuffers) FIND(glBindBuffer) FIND(glBufferData) FIND(glBufferSubData) FIND(glCreateShader)
     FIND(glShaderSource) FIND(glCompileShader) FIND(glCreateProgram) FIND(glAttachShader) FIND(glBindAttribLocation)
     FIND(glLinkProgram) FIND(glGetProgramiv) FIND(glUseProgram) FIND(glGetUniformLocation) FIND(glGetUniformfv)
     FIND(glUniformMatrix4fv) FIND(glUniform1f) FIND(glUniform3f) FIND(glVertexAttribPointer)
@@ -328,6 +329,7 @@ static int send_buffer(FILE *f, GLenum kind, GLuint *id, unsigned bytes)
 #include "map.c"
 #include "shade.c"
 #include "chase.c"
+#include "signs.c"
 
 static void load(int track, const char *folder)
 {
@@ -560,12 +562,15 @@ __attribute__((force_align_arg_pointer)) void scenery_view(const char *camera, c
 
     if (!pwglGetCurrentContext && !find_functions())
         return;
-    if (*game->track != loaded || context != pwglGetCurrentContext()) {
+    if (*game->track != loaded || context != pwglGetCurrentContext() || (ready && turned != SIGNS_WANTED)) {
         GLint buffer, order, picture;
         pglGetIntegerv(GL_TEXTURE_BINDING_2D, &picture);
         pglGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buffer);
         pglGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &order);
-        load(*game->track, *game->folder);
+        if (*game->track != loaded || context != pwglGetCurrentContext())
+            load(*game->track, *game->folder);
+        if (ready)
+            signs_turn(*game->track, *game->folder);
         pglBindBuffer(GL_ARRAY_BUFFER, buffer);
         pglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, order);
         pglBindTexture(GL_TEXTURE_2D, picture);
