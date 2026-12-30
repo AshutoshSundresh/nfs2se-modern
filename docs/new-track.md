@@ -46,7 +46,7 @@ Optional extras:
   (`.CTY`) needs a `.SHD` file for that, see `shade.c`; without one its cars are never in the shade.
 - **Detailed scenery** (`.CTY`, `.PIC`, `.PI2`, `.LIT`). Triangles, repeating pictures and one sheet of light, drawn by the
   graphics card instead of the panels in the `.TRK`. The format is in `scenery.c`. Yerba Buena and
-  the remastered Pacific Spirit have this.
+  the remastered stock tracks have this.
 - **Cable cars** (`.TRM`). They ride up and down rails, and can be knocked off them. The format is in `trams.c`.
 
 On an added track the second byte of each pair in `.QAS`/`.QPS` is a top speed in m/s for the computer's drivers
