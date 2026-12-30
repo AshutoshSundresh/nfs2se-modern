@@ -36,7 +36,7 @@ Two are part of the source instead:
 | `eb183/install_showcase.py` | Its Showcase pictures, video and narration |
 | `menu/install_menu.py` | Menu cards, badges and names for the three cars and Class D |
 | `new-track/install_track.py` | The added tracks' files, pictures and records |
-| `remaster/install_remaster.py` | The remastered scenery of Proving Grounds, Pacific Spirit and North Country. `revert` brings back the game's own |
+| `remaster/install_remaster.py` | The remastered scenery of Proving Grounds, Outback, Pacific Spirit and North Country. `revert` brings back the game's own |
 
 ## Optional
 

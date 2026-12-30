@@ -7,6 +7,7 @@ Adds three cars, four tracks and a set of fixes to Need For Speed II SE (1997):
 - **Pacific Spirit** and **North Country** remastered: sharper textures, sunlight and shadows, and a whole coast or
   countryside around the road
 - **Proving Grounds** remastered as a Norwegian test facility at night
+- **Outback** remastered at sunset, with Sydney and its harbour, red rock tunnels, a small town, dunes and a gorge
 - **Class D**, opponents in the three bonus cars
 - 12-car grids, with traffic
 - more car colours, denser tyre smoke, a sharper renderer, frame rates above 64
