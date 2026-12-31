@@ -330,6 +330,7 @@ static int send_buffer(FILE *f, GLenum kind, GLuint *id, unsigned bytes)
 #include "shade.c"
 #include "chase.c"
 #include "signs.c"
+#include "mist.c"
 
 static void load(int track, const char *folder)
 {
@@ -378,9 +379,10 @@ static void load(int track, const char *folder)
         sprintf(name, "%sTr%02d.lit", folder, track);
         ok = ok && send_sheet(name);
         ready = 1;
-        if (ok)
+        if (ok) {
             trams_send(track, folder);
-        else
+            mist_send(track, folder);
+        } else
             drop();
     }
     if (f)
@@ -416,7 +418,7 @@ __attribute__((force_align_arg_pointer, used)) void scenery_draw(const View *v)
     GLint box[4];
     Array arrays[ARRAYS];
     GLboolean depth_mask, blend, culled, trimmed;
-    GLfloat screen[16], view[16] = {0}, eye[3], side[2][3], far_x, far_y, m[9];
+    GLfloat screen[16], view[16] = {0}, eye[3], side[2][3], far_x, far_y, m[9], haze[3], range[3];
     unsigned i;
     unsigned kind = ~0u, bound = ~0u;
     int k, mirrored, lift;
@@ -476,8 +478,9 @@ __attribute__((force_align_arg_pointer, used)) void scenery_draw(const View *v)
     pglUseProgram(program);
     pglUniformMatrix4fv(at_view, 1, GL_FALSE, view);
     pglUniform3f(at_eye, eye[0], eye[1], eye[2]);
-    pglUniform3f(at_haze, head.haze[0], head.haze[1], head.haze[2]);
-    pglUniform3f(at_range, head.haze_from, 1 / (head.haze_to - head.haze_from), head.haze_most);
+    mist_at(eye, haze, range);
+    pglUniform3f(at_haze, haze[0], haze[1], haze[2]);
+    pglUniform3f(at_range, range[0], range[1], range[2]);
     pglUniform3f(at_sun, head.sun[0], head.sun[1], head.sun[2]);
     pglUniform3f(at_sky, head.sky[0], head.sky[1], head.sky[2]);
     pglUniform1i(pglGetUniformLocation(program, "picture"), 0);

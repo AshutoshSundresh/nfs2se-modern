@@ -47,6 +47,7 @@ Optional extras:
 - **Detailed scenery** (`.CTY`, `.PIC`, `.PI2`, `.LIT`). Triangles, repeating pictures and one sheet of light, drawn by the
   graphics card instead of the panels in the `.TRK`. The format is in `scenery.c`. The four
   added tracks and the remastered stock tracks have this.
+- **Mist** (`.MST`) on a stretch of a track with detailed scenery. The format is in `mist.c`.
 - **Signs in mirrored and backward races** (`.MIR`). Lettering that reads right in a mirrored race, and arrows on walls that
   point the other way in a backward race, on a track with detailed scenery. The format is in `signs.c`. Signs that can be
   knocked over are in the mirrored pictures, `TR<number>0M.QFS`.

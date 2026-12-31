@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Install the remastered scenery of the stock tracks: Proving Grounds, Outback, Pacific Spirit
-and North Country.
+"""Install the remastered scenery of the stock tracks: Proving Grounds, Outback, Pacific Spirit,
+Last Resort and North Country.
 
     python mods/remaster/install_remaster.py [apply|revert]
 
 The road, walls and AI stay the game's own. new-track/scenery.c draws the TRnn.CTY scenery. The panels it replaces are
-hidden by an edit to the game's TRnn.COL. Outback has no empty picture for that, so one of its pictures is made
-see-through. The game's own files are kept as .bak.
+hidden by an edit to the game's TRnn.COL. Outback and Last Resort have no empty picture for that, so one of
+their pictures is made see-through. The game's own files are kept as .bak.
 """
 import lzma
 import struct
@@ -28,13 +28,16 @@ TRACKS = (
     (2, "Outback", "outback", 60, set(), {
         *range(37, 40), 106, 109, 125, 161, *range(186, 188), 270, *range(295, 298), *range(308, 313)}),
     (3, "Pacific Spirit", "pacific-spirit", 8, {40, 41, 176, 179, *range(182, 196)}, set()),
+    (4, "Last Resort", "last-resort", 325, set(), {
+        *range(130, 132), 174, *range(284, 287), 301, 432, 433, 503, 631, 643, 648, 665, *range(749, 754)}),
     (5, "North Country", "north-country", 32, set(), {
         *range(47, 49), *range(67, 70), *range(89, 91), 109, *range(140, 154), *range(159, 166),
         211, *range(226, 230), 262, 290, *range(295, 297), 332, 337, 427, 483, 485}),
 )
 
 # Texture files in which a picture is made see-through, and the picture's name
-CLEARED = {2: (("TR020.QFS", "TR020M.QFS"), b"0060")}
+CLEARED = {2: (("TR020.QFS", "TR020M.QFS"), b"0060"),
+           4: (("TR040.QFS", "TR040M.QFS"), b"0060")}
 CLEAR = b"\x78\0\0\0" + struct.pack("<HH", 4, 4) + shpi.pos(0, 0) + b"\xc0\x07" * 16     # 07C0 is see-through
 
 
